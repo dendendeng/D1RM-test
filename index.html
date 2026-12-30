@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="dark" /> 
+  <title data-i18n="meta.homeTitle">D壹 - Collaborative Campaign Relationship Mapper</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+  <script src="i18n.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serifTc: ['"Noto Serif TC"', '"Songti TC"', '"PMingLiU"', 'serif'],
+          },
+          colors: {
+            indigoBg: '#0b0d2b',
+            indigoPanel: '#141742',
+            indigoCard: '#1b1f54',
+            indigoControl: '#23286b',
+            indigoHover: '#2d3382',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-color: #0b0d2b;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .d20-emblem-wrap, .d20-emblem-wrap * {
+      filter: none !important;
+      text-shadow: none !important;
+      box-shadow: none !important;
+    }
+    .d20-yi-text {
+      font-family: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
+      font-weight: 900;
+      fill: #ffffff;
+    }
+    .indigo-panel {
+      background-color: #141742;
+      border: 1px solid rgba(129, 140, 248, 0.32);
+    }
+    .indigo-card {
+      background-color: #1b1f54;
+      border: 1px solid rgba(129, 140, 248, 0.32);
+    }
+    .indigo-control {
+      background-color: #23286b;
+      border: 1px solid rgba(129, 140, 248, 0.32);
+      color: #ffffff;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .indigo-control:hover {
+      background-color: #2d3382;
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+    .indigo-control-active {
+      background-color: #2d3382;
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      color: #ffffff;
+    }
+    input::placeholder { color: rgba(255, 255, 255, 0.48) !important; }
+    .astral-backdrop {
+      background-color: #0b0d2b;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(45, 51, 130, 0.32) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(35, 40, 107, 0.30) 0%, transparent 52%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    }
+
+    /* Animated 3D Glass Relationship Stage */
+    .rel-showcase-stage {
+      position: relative;
+      width: 100%;
+      max-width: 740px;
+      height: 228px;
+      margin: 0 auto 1.25rem auto;
+      user-select: none;
+    }
+    @media (max-width: 640px) {
+      .rel-showcase-stage {
+        height: 204px;
+        margin-bottom: 1rem;
+      }
+    }
+
+    .rel-node-anchor {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -50%);
+      will-change: left, top, filter, opacity, transform;
+      z-index: 10;
+    }
+
+    /* 3D Extruded Glass Name & Role Pills */
+    .glass-name-pill {
+      position: relative;
+      padding: 5px 14px;
+      border-radius: 9999px;
+      font-size: clamp(10.5px, 2.5vw, 12.5px);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    @media (max-width: 640px) {
+      .glass-name-pill {
+        padding: 4px 10px;
+      }
+    }
+
+    .glass-role-pill {
+      margin-top: 5px;
+      padding: 2px 11px;
+      border-radius: 9999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* Pill Theme Variants matching Reference Images */
+    .pill-theme-npc {
+      background: linear-gradient(180deg, rgba(49, 27, 92, 0.92) 0%, rgba(26, 14, 56, 0.96) 100%);
+      border: 1.5px solid rgba(192, 132, 252, 0.72);
+      color: #f3e8ff;
+      box-shadow:
+        0 4px 0 rgba(59, 25, 117, 0.85),
+        0 8px 20px rgba(168, 85, 247, 0.32),
+        inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+    .pill-theme-player {
+      background: linear-gradient(180deg, rgba(58, 43, 18, 0.94) 0%, rgba(33, 24, 10, 0.98) 100%);
+      border: 1.5px solid rgba(251, 191, 36, 0.82);
+      color: #fef3c7;
+      box-shadow:
+        0 4px 0 rgba(120, 82, 18, 0.88),
+        0 8px 20px rgba(245, 158, 11, 0.34),
+        inset 0 1px 1px rgba(255, 255, 255, 0.4);
+    }
+    .pill-theme-place {
+      background: linear-gradient(180deg, rgba(13, 62, 56, 0.92) 0%, rgba(8, 38, 35, 0.96) 100%);
+      border: 1.5px solid rgba(52, 211, 153, 0.75);
+      color: #d1fae5;
+      box-shadow:
+        0 4px 0 rgba(12, 74, 65, 0.88),
+        0 8px 20px rgba(16, 185, 129, 0.32),
+        inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+    .pill-theme-mission {
+      background: linear-gradient(180deg, rgba(54, 42, 20, 0.92) 0%, rgba(31, 24, 12, 0.96) 100%);
+      border: 1.5px solid rgba(251, 191, 36, 0.78);
+      color: #fef3c7;
+      box-shadow:
+        0 4px 0 rgba(113, 78, 20, 0.88),
+        0 8px 20px rgba(245, 158, 11, 0.30),
+        inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+    .pill-theme-faction {
+      background: linear-gradient(180deg, rgba(46, 25, 89, 0.92) 0%, rgba(25, 14, 54, 0.96) 100%);
+      border: 1.5px solid rgba(167, 139, 250, 0.78);
+      color: #ede9fe;
+      box-shadow:
+        0 4px 0 rgba(55, 26, 110, 0.88),
+        0 8px 20px rgba(139, 92, 246, 0.34),
+        inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+
+    /* Central Relationship Capsule */
+    .rel-center-capsule {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      padding: 6px 17px;
+      border-radius: 9999px;
+      font-size: clamp(10.5px, 2.5vw, 12.5px);
+      font-weight: 700;
+      letter-spacing: 0.015em;
+      white-space: nowrap;
+      color: #ecfdf5;
+      background: linear-gradient(180deg, rgba(14, 72, 68, 0.92) 0%, rgba(9, 44, 43, 0.96) 100%);
+      border: 1.5px solid rgba(110, 231, 183, 0.85);
+      box-shadow:
+        0 4px 0 rgba(10, 68, 62, 0.9),
+        0 0 24px rgba(52, 211, 153, 0.42),
+        inset 0 1px 1.5px rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      will-change: left, top, filter, opacity, transform;
+    }
+    @media (max-width: 640px) {
+      .rel-center-capsule {
+        padding: 4px 12px;
+      }
+    }
+
+    /* Flowing Energy Stream Animations */
+    .energy-stream-dash {
+      stroke-dasharray: 26 18;
+      animation: energyFlowForward 1.7s linear infinite;
+    }
+    @keyframes energyFlowForward {
+      from { stroke-dashoffset: 88; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .gold-halo-spin {
+      transform-origin: 48px 46px;
+      animation: haloPulse 3.6s ease-in-out infinite;
+    }
+    @keyframes haloPulse {
+      0%, 100% { opacity: 0.92; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.035); }
+    }
+  </style>
+</head>
+<body class="astral-backdrop flex flex-col justify-between selection:bg-indigoControl selection:text-white">
+
+  <header class="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-2 flex items-center justify-between gap-3">
+    <a href="index.html" class="flex items-center gap-3 group min-w-0">
+      <div class="d20-emblem-wrap shrink-0 flex items-center justify-center">
+        <svg class="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M 50 7 L 87 28.5 L 87 71.5 L 50 93 L 13 71.5 L 13 28.5 Z" stroke="#ffffff" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+          <path d="M 50 20 L 22 67.5 L 78 67.5 Z" stroke="#ffffff" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+          <line x1="50" y1="7" x2="50" y2="20" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="13" y1="28.5" x2="50" y2="20" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="87" y1="28.5" x2="50" y2="20" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="13" y1="28.5" x2="22" y2="67.5" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="13" y1="71.5" x2="22" y2="67.5" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="87" y1="28.5" x2="78" y2="67.5" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="87" y1="71.5" x2="78" y2="67.5" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="22" y1="67.5" x2="50" y2="93" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="78" y1="67.5" x2="50" y2="93" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" />
+          <text x="50" y="50" dy="1" text-anchor="middle" dominant-baseline="central" font-size="31" class="d20-yi-text">壹</text>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate" data-i18n="brand.title">D壹 Campaign Mapper</div>
+      </div>
+    </a>
+
+    <!-- Language Toggle: English (UK Flag) / Traditional Chinese (HK Flag) -->
+    <div class="flex items-center bg-indigoCard p-1 rounded-xl border border-white/20 shrink-0" role="group" aria-label="Language Toggle">
+      <button type="button" data-set-lang="en" aria-pressed="true" title="English" class="px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 indigo-control-active transition cursor-pointer">
+        <svg class="w-4 h-3 rounded-[2px] shrink-0" viewBox="0 0 60 30" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <clipPath id="ukFlagClip"><rect width="60" height="30" rx="2"/></clipPath>
+          <g clip-path="url(#ukFlagClip)">
+            <rect width="60" height="30" fill="#012169"/>
+            <path d="M0,0 L60,30 M60,0 L0,30" stroke="#ffffff" stroke-width="6"/>
+            <path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="3.6"/>
+            <path d="M30,0 v30 M0,15 h60" stroke="#ffffff" stroke-width="10"/>
+            <path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/>
+          </g>
+        </svg>
+        <span>EN</span>
+      </button>
+      <button type="button" data-set-lang="zh-Hant" aria-pressed="false" title="繁體中文" class="px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-white/75 hover:text-white transition cursor-pointer">
+        <svg class="w-4 h-3 rounded-[2px] shrink-0" viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="60" height="40" rx="2" fill="#DE2910"/>
+          <g transform="translate(30,20)" fill="#ffffff">
+            <g transform="rotate(0)">
+              <path d="M0,0 C-2.5,-4.5 -1.8,-10.5 1.8,-12.5 C4.2,-10.5 3.6,-5.2 0,0 Z"/>
+              <circle cx="0.6" cy="-7.2" r="0.75" fill="#DE2910"/>
+            </g>
+            <g transform="rotate(72)">
+              <path d="M0,0 C-2.5,-4.5 -1.8,-10.5 1.8,-12.5 C4.2,-10.5 3.6,-5.2 0,0 Z"/>
+              <circle cx="0.6" cy="-7.2" r="0.75" fill="#DE2910"/>
+            </g>
+            <g transform="rotate(144)">
+              <path d="M0,0 C-2.5,-4.5 -1.8,-10.5 1.8,-12.5 C4.2,-10.5 3.6,-5.2 0,0 Z"/>
+              <circle cx="0.6" cy="-7.2" r="0.75" fill="#DE2910"/>
+            </g>
+            <g transform="rotate(216)">
+              <path d="M0,0 C-2.5,-4.5 -1.8,-10.5 1.8,-12.5 C4.2,-10.5 3.6,-5.2 0,0 Z"/>
+              <circle cx="0.6" cy="-7.2" r="0.75" fill="#DE2910"/>
+            </g>
+            <g transform="rotate(288)">
+              <path d="M0,0 C-2.5,-4.5 -1.8,-10.5 1.8,-12.5 C4.2,-10.5 3.6,-5.2 0,0 Z"/>
+              <circle cx="0.6" cy="-7.2" r="0.75" fill="#DE2910"/>
+            </g>
+          </g>
+        </svg>
+        <span>繁中</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-6 flex-1 flex flex-col justify-center">
+    <div class="text-center max-w-2xl mx-auto mb-3 sm:mb-4 space-y-2.5">
+      <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight" data-i18n="home.heroTitle">
+        Chart Your Campaign Web Together
+      </h1>
+      <p class="text-xs sm:text-sm text-white/75 leading-relaxed" data-i18n="home.heroDesc">
+        Create a password-protected campaign room or join your party with a room code. Every new entry, link, note, and node position syncs automatically to cloud when edited.
+      </p>
+    </div>
+
+    <!-- Randomized 3D Glass-Token Relationship Showcase (Option 1A + 2A + 3C) -->
+    <section id="relationshipShowcase" aria-label="Animated campaign relationship preview" class="rel-showcase-stage">
+      <!-- Real-time Bending Glowing Energy Stream & Arrowhead -->
+      <svg id="relStreamSvg" class="absolute inset-0 w-full h-full pointer-events-none overflow-visible" viewBox="0 0 740 228" preserveAspectRatio="none">
+        <defs>
+          <filter id="streamNeonGlow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="4.5" result="blur1" />
+            <feGaussianBlur stdDeviation="1.5" result="blur2" />
+            <feMerge>
+              <feMergeNode in="blur1" />
+              <feMergeNode in="blur2" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <linearGradient id="emeraldStreamGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#34d399" stop-opacity="0.88" />
+            <stop offset="50%" stop-color="#a7f3d0" stop-opacity="1" />
+            <stop offset="100%" stop-color="#34d399" stop-opacity="0.95" />
+          </linearGradient>
+          <linearGradient id="tailFadeGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#a855f7" stop-opacity="0" />
+            <stop offset="100%" stop-color="#c084fc" stop-opacity="0.68" />
+          </linearGradient>
+        </defs>
+
+        <!-- Ambient secondary purple tether -->
+        <path id="relAmbientTrail" d="" fill="none" stroke="url(#tailFadeGrad)" stroke-width="2.4" stroke-linecap="round" opacity="0" />
+        <polygon id="relAmbientArrow" points="0,0" fill="none" stroke="#c084fc" stroke-width="2" stroke-linejoin="round" opacity="0" />
+
+        <!-- Primary Glowing Energy Stream -->
+        <g id="relStreamGroup" filter="url(#streamNeonGlow)">
+          <path id="relCurveAura" d="" fill="none" stroke="#10b981" stroke-width="8" stroke-opacity="0.28" stroke-linecap="round" />
+          <path id="relCurveCore" d="" fill="none" stroke="url(#emeraldStreamGrad)" stroke-width="2.8" stroke-linecap="round" />
+          <path id="relCurveFilament" d="" fill="none" stroke="#6ee7b7" stroke-width="1.35" stroke-opacity="0.78" stroke-linecap="round" />
+          <path id="relCurvePulse" d="" fill="none" stroke="#ecfdf5" stroke-width="2.4" stroke-linecap="round" class="energy-stream-dash" />
+          <polygon id="relArrowHead" points="0,0" fill="#0b2e2b" stroke="#a7f3d0" stroke-width="2.2" stroke-linejoin="round" />
+        </g>
+
+        <!-- Dynamic Luminous Energy Sparks -->
+        <g id="relSparksGroup">
+          <circle id="relSpark0" cx="0" cy="0" r="2.2" fill="#6ee7b7">
+            <animate attributeName="opacity" values="0.2;1;0.2" dur="2.1s" repeatCount="indefinite" />
+          </circle>
+          <circle id="relSpark1" cx="0" cy="0" r="1.7" fill="#a7f3d0">
+            <animate attributeName="opacity" values="0.9;0.2;0.9" dur="1.8s" repeatCount="indefinite" />
+          </circle>
+          <circle id="relSpark2" cx="0" cy="0" r="2.3" fill="#34d399">
+            <animate attributeName="opacity" values="0.3;1;0.3" dur="2.4s" repeatCount="indefinite" />
+          </circle>
+          <circle id="relSpark3" cx="0" cy="0" r="1.8" fill="#a7f3d0">
+            <animate attributeName="opacity" values="0.8;0.15;0.8" dur="1.9s" repeatCount="indefinite" />
+          </circle>
+          <circle id="relSpark4" cx="0" cy="0" r="1.5" fill="#6ee7b7">
+            <animate attributeName="opacity" values="0.2;0.95;0.2" dur="2.2s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      </svg>
+
+      <!-- Persistent Left Node (Glides, Blurs at Midpoint, Morphs & Unblurs) -->
+      <div id="relNodeLeft" class="rel-node-anchor" style="left: 24%; top: 56%;">
+        <div id="relTokenLeft" class="w-[72px] h-[72px] sm:w-[82px] sm:h-[82px] flex items-center justify-center"></div>
+        <div id="relNameLeft" class="glass-name-pill pill-theme-npc -mt-1">Bramwell "Iron-Eye" Vance</div>
+        <div id="relRoleLeft" class="glass-role-pill pill-theme-npc">NPC</div>
+      </div>
+
+      <!-- Center Relationship Capsule (Follows Curve Midpoint & Blur-Morphs) -->
+      <div id="relPillCenter" class="rel-center-capsule">
+        Located In
+      </div>
+
+      <!-- Persistent Right Node (Glides, Blurs at Midpoint, Morphs & Unblurs) -->
+      <div id="relNodeRight" class="rel-node-anchor" style="left: 76%; top: 36%;">
+        <div id="relTokenRight" class="w-[72px] h-[72px] sm:w-[82px] sm:h-[82px] flex items-center justify-center"></div>
+        <div id="relNameRight" class="glass-name-pill pill-theme-place -mt-1">Bryn Shander</div>
+        <div id="relRoleRight" class="glass-role-pill hidden"></div>
+      </div>
+    </section>
+
+    <div id="alertBanner" class="hidden max-w-3xl mx-auto w-full mb-5 indigo-panel border-[#ff3b7f] px-4 py-3 rounded-2xl flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#ff3b7f] shrink-0"></span>
+        <span id="alertBannerText" class="text-white font-medium" data-i18n="home.alertNotFoundDefault">Room not found.</span>
+      </div>
+      <button id="btnCloseAlert" type="button" class="text-white/75 hover:text-white font-bold px-1.5">✕</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-3xl mx-auto w-full">
+      <section class="indigo-panel rounded-2xl p-6 flex flex-col justify-between shadow-2xl">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-xl bg-indigoCard border border-white/25 flex items-center justify-center">
+              <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-md bg-indigoCard border border-white/20 text-[10px] font-bold uppercase tracking-wider text-white/85" data-i18n="home.createBadge">New Room</span>
+          </div>
+
+          <div>
+            <h2 class="text-lg font-bold text-white" data-i18n="home.createTitle">Create Campaign Map</h2>
+            <p class="text-xs text-white/75 mt-1 leading-relaxed" data-i18n="home.createDesc">
+              Generate a fresh relationship canvas protected by a room password and a unique 6-character invite code.
+            </p>
+          </div>
+
+          <form id="createRoomForm" class="space-y-3 pt-1">
+            <div>
+              <label for="campaignTitleInput" class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="home.campaignNameLabel">
+                Campaign Name (Optional)
+              </label>
+              <input id="campaignTitleInput" type="text" maxlength="40" placeholder="e.g. Icewind Dale, Arc 2" data-i18n-placeholder="home.campaignNamePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3.5 py-2.5 text-sm text-white outline-none transition" />
+            </div>
+
+            <div>
+              <label for="campaignPasswordInput" class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="home.campaignPwLabel">
+                Campaign Password *
+              </label>
+              <div class="relative">
+                <input id="campaignPasswordInput" type="password" required maxlength="64" placeholder="Set a password for players to join" data-i18n-placeholder="home.campaignPwCreatePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl pl-3.5 pr-12 py-2.5 text-sm text-white outline-none transition" />
+                <button type="button" data-toggle-pw="campaignPasswordInput" data-i18n="home.show" class="toggle-pw-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/70 hover:text-white px-1.5 py-0.5">Show</button>
+              </div>
+            </div>
+            <div>
+              <label for="creatorPasscodeInput" class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="home.creatorPasscodeLabel">
+                Creator Passcode *
+              </label>
+              <div class="relative">
+                <input id="creatorPasscodeInput" type="password" required maxlength="64" placeholder="Enter passcode from host" data-i18n-placeholder="home.creatorPasscodePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl pl-3.5 pr-12 py-2.5 text-sm text-white outline-none transition" />
+                <button type="button" data-toggle-pw="creatorPasscodeInput" data-i18n="home.show" class="toggle-pw-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/70 hover:text-white px-1.5 py-0.5">Show</button>
+              </div>
+            </div>
+            <button id="btnCreateRoom" type="submit" class="w-full indigo-control-active hover:bg-indigoHover py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <span data-i18n="home.btnCreate">Create &amp; Enter Mapper</span>
+              <span>→</span>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section class="indigo-panel rounded-2xl p-6 flex flex-col justify-between shadow-2xl">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-xl bg-indigoCard border border-white/25 flex items-center justify-center">
+              <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-md bg-indigoCard border border-white/20 text-[10px] font-bold uppercase tracking-wider text-white/85" data-i18n="home.joinBadge">Collaborate</span>
+          </div>
+
+          <div>
+            <h2 class="text-lg font-bold text-white" data-i18n="home.joinTitle">Join Existing Map</h2>
+            <p class="text-xs text-white/75 mt-1 leading-relaxed" data-i18n="home.joinDesc">
+              Enter the 6-character room code (or paste an invite link) and the campaign password to collaborate live.
+            </p>
+          </div>
+
+          <form id="joinRoomForm" class="space-y-3 pt-1">
+            <div>
+              <label for="joinCodeInput" class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="home.roomCodeLabel">
+                Room Code or Invite Link *
+              </label>
+              <input id="joinCodeInput" type="text" required placeholder="e.g. A7K9M2" data-i18n-placeholder="home.roomCodePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest uppercase text-white outline-none transition" />
+            </div>
+
+            <div>
+              <label for="joinPasswordInput" class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="home.campaignPwLabel">
+                Campaign Password *
+              </label>
+              <div class="relative">
+                <input id="joinPasswordInput" type="password" maxlength="64" placeholder="Enter room password" data-i18n-placeholder="home.campaignPwJoinPlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl pl-3.5 pr-12 py-2.5 text-sm text-white outline-none transition" />
+                <button type="button" data-toggle-pw="joinPasswordInput" data-i18n="home.show" class="toggle-pw-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/70 hover:text-white px-1.5 py-0.5">Show</button>
+              </div>
+            </div>
+
+            <button id="btnJoinRoom" type="submit" class="w-full indigo-control py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <span data-i18n="home.btnJoin">Join Campaign Room</span>
+              <span>→</span>
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <section id="recentRoomsSection" class="hidden max-w-3xl mx-auto w-full mt-7 space-y-2.5">
+      <div class="flex items-center justify-between px-1">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-white/80" data-i18n="home.recentTitle">Recent Campaign Rooms</h3>
+        <span class="text-[11px] text-white/55" data-i18n="home.recentHint">Click to unlock &amp; rejoin</span>
+      </div>
+      <div id="recentRoomsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </section>
+  </main>
+
+  <div id="passwordPromptModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="indigo-panel rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 bg-indigoCard border-b border-white/20 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#ffb703]"></span>
+          <h3 class="font-bold text-sm text-white" data-i18n="home.pwModalTitle">Room Password Required</h3>
+        </div>
+        <button id="btnClosePwModal" type="button" class="text-white/80 hover:text-white text-sm font-bold">✕</button>
+      </div>
+      <form id="passwordPromptForm" class="p-5 space-y-4">
+        <div class="indigo-card rounded-xl p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div id="pwModalRoomTitle" class="text-xs font-bold text-white truncate">Campaign Room</div>
+            <div class="text-[11px] text-white/70" data-i18n="home.pwModalSubtitle">Enter password to unlock mapper</div>
+          </div>
+          <span id="pwModalRoomCode" class="px-2.5 py-1 rounded-lg bg-indigoPanel border border-white/25 font-mono text-xs font-bold tracking-wider text-white shrink-0">------</span>
+        </div>
+
+        <div id="pwModalErrorBox" class="hidden rounded-xl bg-[#ff3b7f]/15 border border-[#ff3b7f] px-3 py-2 text-xs text-white font-medium" data-i18n="home.pwModalError">
+          Incorrect campaign password.
+        </div>
+
+        <div>
+          <label for="pwModalInput" class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="home.campaignPwLabel">
+            Campaign Password *
+          </label>
+          <div class="relative">
+            <input id="pwModalInput" type="password" required maxlength="64" placeholder="Enter room password" data-i18n-placeholder="home.campaignPwJoinPlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl pl-3.5 pr-12 py-2.5 text-sm text-white outline-none transition" />
+            <button type="button" data-toggle-pw="pwModalInput" data-i18n="home.show" class="toggle-pw-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/70 hover:text-white px-1.5 py-0.5">Show</button>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btnCancelPwModal" type="button" class="indigo-control px-4 py-2 rounded-xl text-xs font-semibold" data-i18n="home.btnCancel">Cancel</button>
+          <button id="btnSubmitPwModal" type="submit" class="indigo-control-active hover:bg-indigoHover px-4 py-2 rounded-xl text-xs font-bold" data-i18n="home.btnUnlockEnter">Unlock &amp; Enter →</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="w-full max-w-5xl mx-auto px-4 sm:px-6 py-4 text-center text-[11px] text-white/55">
+    <span data-i18n="home.footer">Powered by Cloudflare Pages &amp; D1 • Password-protected collaborative campaign mapping</span> presented by DualTrigger
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const t = (key, vars) => (window.D1_I18N ? window.D1_I18N.t(key, vars) : key);
+      if (window.D1_I18N) {
+        window.D1_I18N.applyTranslations(document);
+      }
+
+      /* =====================================================================
+         1. RANDOMIZED 3D GLASS-TOKEN SHOWCASE (1A + 2A + 3C — EN & ZH-HANT)
+         ===================================================================== */
+      function getShowcaseLang() {
+        return window.D1_I18N && window.D1_I18N.getLang() === 'zh-Hant' ? 'zh-Hant' : 'en';
+      }
+
+      const ENTITY_POOLS_BY_LANG = {
+        en: {
+          npc: [
+            'Bramwell "Iron-Eye" Vance',
+            'Lady Seraphina Ashwood',
+            'Fizzlewick Puddlejumper',
+            'Brother Malakor',
+            'Mirella Duskweaver',
+            'Vaelen the Hollow'
+          ],
+          player: [
+            'Melancholy Dandelion',
+            'LuLu',
+            'Finn Wolfhardt',
+            'Karabo',
+            'Viggo',
+            'Vesper'
+          ],
+          mission: [
+            'A Debt Paid in Blood',
+            'The Curse of the Crimson Crown',
+            'Whispers in the Briarwood',
+            'The Clockwork Conspiracy',
+            'Echoes of the Sunken Vault'
+          ],
+          faction: [
+            'The Obsidian Order',
+            'The Ironbound Vanguard',
+            'Keepers of the Verdant Flame',
+            'The Dawnbringers',
+            'The Harpers'
+          ],
+          location: [
+            'Bryn Shander',
+            'Thornwood',
+            'Spine of the World',
+            'The Sunken Foundry',
+            'The Mermaid Tavern'
+          ]
+        },
+        'zh-Hant': {
+          npc: [
+            '「鐵眼」布拉姆威爾·萬斯',
+            '塞拉菲娜·灰林女爵',
+            '菲茲維克·跳水坑',
+            '馬拉科修士',
+            '暮織者米蕾拉',
+            '空洞者維倫'
+          ],
+          player: [
+            '憂鬱蒲公英',
+            '露露',
+            '芬恩·沃夫哈特',
+            '卡拉波',
+            '域高',
+            '西格里·托維爾'
+          ],
+          mission: [
+            '血債血償',
+            '猩紅王冠的詛咒',
+            '荊棘林的低語',
+            '發條陰謀',
+            '沉沒寶庫的迴響'
+          ],
+          faction: [
+            '黑曜石教團',
+            '鐵誓先鋒軍',
+            '翠焰守護者',
+            '破曉使者',
+            '豎琴手同盟'
+          ],
+          location: [
+            '布林·山德',
+            '荊棘林',
+            '世界之脊',
+            '沉沒鑄造廠',
+            '美人魚酒館'
+          ]
+        }
+      };
+
+      const ENTITY_STYLES = {
+        npc: {
+          palette: 'pink',
+          icon: 'person',
+          goldHalo: false,
+          roleKey: 'role.npc',
+          pillTheme: 'pill-theme-npc'
+        },
+        player: {
+          palette: 'pink',
+          icon: 'person',
+          goldHalo: true,
+          roleKey: 'role.playerBadge',
+          pillTheme: 'pill-theme-player'
+        },
+        mission: {
+          palette: 'gold',
+          icon: 'flag',
+          goldHalo: false,
+          roleKey: '',
+          pillTheme: 'pill-theme-mission'
+        },
+        faction: {
+          palette: 'violet',
+          icon: 'shield',
+          goldHalo: false,
+          roleKey: '',
+          pillTheme: 'pill-theme-faction'
+        },
+        location: {
+          palette: 'emerald',
+          icon: 'pin',
+          goldHalo: false,
+          roleKey: '',
+          pillTheme: 'pill-theme-place'
+        }
+      };
+
+      // Logic-matched D&D relationship templates across all 5 categories
+      const RELATIONSHIP_TEMPLATES = [
+        {
+          source: 'npc',
+          target: 'location',
+          verbs: {
+            en: ['Located In', 'Hiding In', 'Frequents', 'Seen At'],
+            'zh-Hant': ['位於', '藏身於', '經常出沒於', '曾現身於']
+          }
+        },
+        {
+          source: 'player',
+          target: 'location',
+          verbs: {
+            en: ['Exploring', 'Traveling To', 'Camped Near', 'Investigating'],
+            'zh-Hant': ['探索中', '前往', '紮營於', '調查中']
+          }
+        },
+        {
+          source: 'npc',
+          target: 'mission',
+          verbs: {
+            en: ['Asking Help', 'Quest Giver', 'Knows Clue To', 'Hired Party For'],
+            'zh-Hant': ['尋求協助', '任務委託人', '掌握線索', '僱傭小隊']
+          }
+        },
+        {
+          source: 'player',
+          target: 'mission',
+          verbs: {
+            en: ['Pursuing', 'Accepted Quest', 'Tracking Leads', 'Sworn To'],
+            'zh-Hant': ['追查中', '已接取任務', '追蹤線索', '立誓完成']
+          }
+        },
+        {
+          source: 'player',
+          target: 'faction',
+          verbs: {
+            en: ['Member of', 'Allied With', 'Hunted By', 'Infiltrating'],
+            'zh-Hant': ['隸屬於', '同盟關係', '被追捕', '潛入調查']
+          }
+        },
+        {
+          source: 'npc',
+          target: 'faction',
+          verbs: {
+            en: ['Agent of', 'Rival of', 'Sworn To', 'Betrayed'],
+            'zh-Hant': ['旗下密探', '敵對勢力', '效忠於', '背叛了']
+          }
+        },
+        {
+          source: 'npc',
+          target: 'player',
+          verbs: {
+            en: ['Owes Debt To', 'Trusted Ally', 'Suspects', 'Mentor To'],
+            'zh-Hant': ['欠下人情', '值得信賴的盟友', '懷疑', '導師']
+          }
+        },
+        {
+          source: 'faction',
+          target: 'location',
+          verbs: {
+            en: ['Controls', 'Patrols', 'Secret Base In', 'Guards'],
+            'zh-Hant': ['控制', '巡邏於', '秘密據點位於', '駐守']
+          }
+        },
+        {
+          source: 'mission',
+          target: 'location',
+          verbs: {
+            en: ['Set In', 'Leads To', 'Hidden Beneath'],
+            'zh-Hant': ['發生於', '線索指向', '隱藏於地底']
+          }
+        },
+        {
+          source: 'faction',
+          target: 'mission',
+          verbs: {
+            en: ['Sponsoring', 'Opposing', 'Uncovering'],
+            'zh-Hant': ['暗中資助', '極力阻撓', '追查真相']
+          }
+        }
+      ];
+
+      const TOKEN_PALETTES = {
+        pink: {
+          sideDark: '#831843',
+          sideMid: '#be185d',
+          faceTop: '#f472b6',
+          faceBottom: '#9d174d',
+          rimBright: '#fbcfe8',
+          rimMid: '#ec4899',
+          iconStroke: '#fff1f2',
+          glowColor: 'rgba(236, 72, 153, 0.58)'
+        },
+        emerald: {
+          sideDark: '#064e3b',
+          sideMid: '#047857',
+          faceTop: '#34d399',
+          faceBottom: '#065f46',
+          rimBright: '#a7f3d0',
+          rimMid: '#10b981',
+          iconStroke: '#ecfdf5',
+          glowColor: 'rgba(16, 185, 129, 0.56)'
+        },
+        gold: {
+          sideDark: '#78350f',
+          sideMid: '#b45309',
+          faceTop: '#fbbf24',
+          faceBottom: '#92400e',
+          rimBright: '#fef3c7',
+          rimMid: '#f59e0b',
+          iconStroke: '#fffbeb',
+          glowColor: 'rgba(245, 158, 11, 0.56)'
+        },
+        violet: {
+          sideDark: '#3b0764',
+          sideMid: '#6d28d9',
+          faceTop: '#a78bfa',
+          faceBottom: '#4c1d95',
+          rimBright: '#ede9fe',
+          rimMid: '#8b5cf6',
+          iconStroke: '#f5f3ff',
+          glowColor: 'rgba(139, 92, 246, 0.58)'
+        }
+      };
+
+      function buildGlassTokenSvg(uid, paletteKey, iconType, hasGoldHalo) {
+        const p = TOKEN_PALETTES[paletteKey] || TOKEN_PALETTES.pink;
+        let iconMarkup = '';
+
+        if (iconType === 'person') {
+          iconMarkup = `
+            <circle cx="46" cy="36.5" r="7.5" fill="none" stroke="${p.iconStroke}" stroke-width="3.2" />
+            <path d="M 32.5 58.5 C 33.5 49.5, 58.5 49.5, 59.5 58.5" fill="none" stroke="${p.iconStroke}" stroke-width="3.2" stroke-linecap="round" />
+          `;
+        } else if (iconType === 'pin') {
+          iconMarkup = `
+            <path d="M 46 29.5 C 38.8 29.5, 33.5 34.8, 33.5 41.8 C 33.5 50.4, 46 62.5, 46 62.5 C 46 62.5, 58.5 50.4, 58.5 41.8 C 58.5 34.8, 53.2 29.5, 46 29.5 Z" fill="none" stroke="${p.iconStroke}" stroke-width="3.1" stroke-linejoin="round" />
+            <circle cx="46" cy="41.5" r="4.3" fill="none" stroke="${p.iconStroke}" stroke-width="2.9" />
+          `;
+        } else if (iconType === 'flag') {
+          iconMarkup = `
+            <line x1="37" y1="30" x2="37" y2="62" stroke="${p.iconStroke}" stroke-width="3.2" stroke-linecap="round" />
+            <path d="M 37 31.5 C 43 29.2, 49.5 34.2, 56.5 31.5 L 54.5 44.5 C 48.5 47.2, 42.5 42.5, 37 44.8 Z" fill="none" stroke="${p.iconStroke}" stroke-width="3.1" stroke-linejoin="round" />
+          `;
+        } else if (iconType === 'shield') {
+          iconMarkup = `
+            <path d="M 46 29.5 L 57.5 34.2 V 44.5 C 57.5 52.4, 52.4 58.4, 46 61.5 C 39.6 58.4, 34.5 52.4, 34.5 44.5 V 34.2 Z" fill="none" stroke="${p.iconStroke}" stroke-width="3.1" stroke-linejoin="round" />
+          `;
+        }
+
+        const haloMarkup = hasGoldHalo ? `
+          <g class="gold-halo-spin">
+            <ellipse cx="48" cy="46" rx="42.5" ry="42.5" fill="none" stroke="#b45309" stroke-width="4.5" opacity="0.85" />
+            <ellipse cx="48" cy="46" rx="42.5" ry="42.5" fill="none" stroke="url(#goldHaloGrad-${uid})" stroke-width="3.2" />
+            <ellipse cx="48" cy="46" rx="40.8" ry="40.8" fill="none" stroke="#fef3c7" stroke-width="0.9" opacity="0.85" />
+          </g>
+        ` : '';
+
+        return `
+          <svg viewBox="0 0 96 96" class="w-full h-full overflow-visible" style="filter: drop-shadow(0 6px 16px ${p.glowColor});">
+            <defs>
+              <linearGradient id="sideGrad-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="${p.sideMid}" />
+                <stop offset="50%" stop-color="${p.sideDark}" />
+                <stop offset="100%" stop-color="${p.sideMid}" />
+              </linearGradient>
+              <radialGradient id="faceGrad-${uid}" cx="35%" cy="28%" r="72%">
+                <stop offset="0%" stop-color="${p.faceTop}" stop-opacity="0.72" />
+                <stop offset="68%" stop-color="${p.faceBottom}" stop-opacity="0.86" />
+                <stop offset="100%" stop-color="${p.sideDark}" stop-opacity="0.95" />
+              </radialGradient>
+              <linearGradient id="rimGrad-${uid}" x1="15%" y1="10%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="${p.rimBright}" stop-opacity="0.95" />
+                <stop offset="55%" stop-color="${p.rimMid}" stop-opacity="0.65" />
+                <stop offset="100%" stop-color="${p.rimBright}" stop-opacity="0.9" />
+              </linearGradient>
+              <linearGradient id="goldHaloGrad-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fef08a" />
+                <stop offset="45%" stop-color="#f59e0b" />
+                <stop offset="100%" stop-color="#fde68a" />
+              </linearGradient>
+              <filter id="iconNeon-${uid}" x="-35%" y="-35%" width="170%" height="170%">
+                <feGaussianBlur stdDeviation="2.2" result="glow" />
+                <feMerge>
+                  <feMergeNode in="glow" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            ${haloMarkup}
+
+            <ellipse cx="50.5" cy="48.5" rx="33" ry="33" fill="url(#sideGrad-${uid})" stroke="${p.rimMid}" stroke-width="1.4" />
+            <ellipse cx="46" cy="46" rx="33" ry="33" fill="url(#faceGrad-${uid})" stroke="url(#rimGrad-${uid})" stroke-width="2.3" />
+            <ellipse cx="46" cy="46" rx="27.5" ry="27.5" fill="none" stroke="${p.rimBright}" stroke-opacity="0.34" stroke-width="1.2" />
+            <path d="M 23 33 A 27 27 0 0 1 56 20.5" fill="none" stroke="#ffffff" stroke-opacity="0.58" stroke-width="2.1" stroke-linecap="round" />
+
+            <g filter="url(#iconNeon-${uid})">
+              ${iconMarkup}
+            </g>
+          </svg>
+        `;
+      }
+
+      (function initRandomizedShowcase() {
+        const stage = document.getElementById('relationshipShowcase');
+        if (!stage) return;
+
+        const nodeLeftEl = document.getElementById('relNodeLeft');
+        const tokenLeftEl = document.getElementById('relTokenLeft');
+        const nameLeftEl = document.getElementById('relNameLeft');
+        const roleLeftEl = document.getElementById('relRoleLeft');
+
+        const nodeRightEl = document.getElementById('relNodeRight');
+        const tokenRightEl = document.getElementById('relTokenRight');
+        const nameRightEl = document.getElementById('relNameRight');
+        const roleRightEl = document.getElementById('relRoleRight');
+
+        const pillCenterEl = document.getElementById('relPillCenter');
+
+        const curveAuraEl = document.getElementById('relCurveAura');
+        const curveCoreEl = document.getElementById('relCurveCore');
+        const curveFilamentEl = document.getElementById('relCurveFilament');
+        const curvePulseEl = document.getElementById('relCurvePulse');
+        const arrowHeadEl = document.getElementById('relArrowHead');
+        const ambientTrailEl = document.getElementById('relAmbientTrail');
+        const ambientArrowEl = document.getElementById('relAmbientArrow');
+
+        const sparkEls = [
+          document.getElementById('relSpark0'),
+          document.getElementById('relSpark1'),
+          document.getElementById('relSpark2'),
+          document.getElementById('relSpark3'),
+          document.getElementById('relSpark4')
+        ];
+
+        const SVG_W = 740;
+        const SVG_H = 228;
+        const GLIDE_DURATION = 940;
+
+        let usedKeys = new Set();
+        let lastTemplateIdx = -1;
+        let lastTiltLeftLow = true;
+
+        function pickUniqueIndex(category) {
+          const basePool = ENTITY_POOLS_BY_LANG.en[category] || ENTITY_POOLS_BY_LANG.en.npc;
+          const allIndices = basePool.map((_, idx) => idx);
+          const candidates = allIndices.filter(idx => !usedKeys.has(`${category}:${idx}`));
+          const poolToPick = candidates.length > 0 ? candidates : allIndices;
+          const chosenIdx = poolToPick[Math.floor(Math.random() * poolToPick.length)];
+          const key = `${category}:${chosenIdx}`;
+          usedKeys.add(key);
+          if (usedKeys.size > 12) {
+            const first = usedKeys.values().next().value;
+            usedKeys.delete(first);
+          }
+          return chosenIdx;
+        }
+
+        function getLocalizedEntityName(nodeData) {
+          const lang = getShowcaseLang();
+          const langPool = (ENTITY_POOLS_BY_LANG[lang] || ENTITY_POOLS_BY_LANG.en)[nodeData.category] || [];
+          return langPool[nodeData.nameIdx] || ENTITY_POOLS_BY_LANG.en[nodeData.category][nodeData.nameIdx] || '';
+        }
+
+        function getLocalizedVerb(scene) {
+          const lang = getShowcaseLang();
+          const tpl = RELATIONSHIP_TEMPLATES[scene.templateIdx] || RELATIONSHIP_TEMPLATES[0];
+          const verbList = tpl.verbs[lang] || tpl.verbs.en;
+          return verbList[scene.verbIdx] || tpl.verbs.en[scene.verbIdx] || '';
+        }
+
+        function generateRandomScene() {
+          let tIdx = Math.floor(Math.random() * RELATIONSHIP_TEMPLATES.length);
+          if (tIdx === lastTemplateIdx) {
+            tIdx = (tIdx + 1) % RELATIONSHIP_TEMPLATES.length;
+          }
+          lastTemplateIdx = tIdx;
+
+          const tpl = RELATIONSHIP_TEMPLATES[tIdx];
+          const verbIdx = Math.floor(Math.random() * tpl.verbs.en.length);
+
+          const sourceEntity = {
+            category: tpl.source,
+            nameIdx: pickUniqueIndex(tpl.source),
+            ...ENTITY_STYLES[tpl.source]
+          };
+          const targetEntity = {
+            category: tpl.target,
+            nameIdx: pickUniqueIndex(tpl.target),
+            ...ENTITY_STYLES[tpl.target]
+          };
+
+          const direction = Math.random() < 0.65 ? 'right' : 'left';
+          const leftEntity = direction === 'right' ? sourceEntity : targetEntity;
+          const rightEntity = direction === 'right' ? targetEntity : sourceEntity;
+
+          const leftIsLower = Math.random() < 0.72 ? !lastTiltLeftLow : lastTiltLeftLow;
+          lastTiltLeftLow = leftIsLower;
+
+          const leftX = 22.5 + Math.random() * 4.5;
+          const rightX = 73.0 + Math.random() * 4.5;
+
+          const leftY = leftIsLower
+            ? (54 + Math.random() * 7)
+            : (33 + Math.random() * 7);
+
+          const rightY = leftIsLower
+            ? (33 + Math.random() * 7)
+            : (54 + Math.random() * 7);
+
+          const ambientMode = Math.floor(Math.random() * 3);
+
+          return {
+            left: { ...leftEntity, x: leftX, y: leftY },
+            right: { ...rightEntity, x: rightX, y: rightY },
+            templateIdx: tIdx,
+            verbIdx,
+            direction,
+            ambientMode
+          };
+        }
+
+        function applyNodeVisuals(side, nodeData, uidSuffix) {
+          const tokenEl = side === 'left' ? tokenLeftEl : tokenRightEl;
+          const nameEl = side === 'left' ? nameLeftEl : nameRightEl;
+          const roleEl = side === 'left' ? roleLeftEl : roleRightEl;
+
+          tokenEl.innerHTML = buildGlassTokenSvg(`${side}-${uidSuffix}`, nodeData.palette, nodeData.icon, nodeData.goldHalo);
+          nameEl.textContent = getLocalizedEntityName(nodeData);
+          nameEl.className = `glass-name-pill ${nodeData.pillTheme} -mt-1`;
+
+          if (nodeData.roleKey) {
+            roleEl.textContent = t(nodeData.roleKey);
+            roleEl.className = `glass-role-pill ${nodeData.pillTheme}`;
+          } else {
+            roleEl.className = 'glass-role-pill hidden';
+          }
+        }
+
+        function evalCubicBezier(tVal, p0, p1, p2, p3) {
+          const u = 1 - tVal;
+          const tt = tVal * tVal;
+          const uu = u * u;
+          const uuu = uu * u;
+          const ttt = tt * tVal;
+          return {
+            x: uuu * p0.x + 3 * uu * tVal * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+            y: uuu * p0.y + 3 * uu * tVal * p1.y + 3 * u * tt * p2.y + ttt * p3.y
+          };
+        }
+
+        function easeInOutCubic(tVal) {
+          return tVal < 0.5 ? 4 * tVal * tVal * tVal : 1 - Math.pow(-2 * tVal + 2, 3) / 2;
+        }
+
+        let currentScene = generateRandomScene();
+        let displayedScene = currentScene;
+        let animState = {
+          active: false,
+          startTime: 0,
+          swapped: false,
+          fromLeft: { x: currentScene.left.x, y: currentScene.left.y },
+          fromRight: { x: currentScene.right.x, y: currentScene.right.y },
+          toScene: currentScene,
+          arcSignLeft: 1,
+          arcSignRight: -1
+        };
+
+        let liveLeft = { x: currentScene.left.x, y: currentScene.left.y };
+        let liveRight = { x: currentScene.right.x, y: currentScene.right.y };
+        let liveDirection = currentScene.direction;
+        let liveAmbientMode = currentScene.ambientMode;
+        let renderCounter = 0;
+
+        applyNodeVisuals('left', displayedScene.left, ++renderCounter);
+        applyNodeVisuals('right', displayedScene.right, ++renderCounter);
+        pillCenterEl.textContent = getLocalizedVerb(displayedScene);
+
+        window.addEventListener('d1:langchange', () => {
+          applyNodeVisuals('left', displayedScene.left, ++renderCounter);
+          applyNodeVisuals('right', displayedScene.right, ++renderCounter);
+          pillCenterEl.textContent = getLocalizedVerb(displayedScene);
+        });
+
+        function startBlurGlideTransition() {
+          const nextScene = generateRandomScene();
+          animState = {
+            active: true,
+            startTime: performance.now(),
+            swapped: false,
+            fromLeft: { x: liveLeft.x, y: liveLeft.y },
+            fromRight: { x: liveRight.x, y: liveRight.y },
+            toScene: nextScene,
+            arcSignLeft: Math.random() < 0.5 ? 1 : -1,
+            arcSignRight: Math.random() < 0.5 ? 1 : -1
+          };
+          currentScene = nextScene;
+        }
+
+        function updateConnectingStream(lxPct, lyPct, rxPct, ryPct, direction, ambientMode, streamBlurPx, streamOpacity) {
+          const lx = (lxPct / 100) * SVG_W;
+          const ly = (lyPct / 100) * SVG_H - 16;
+          const rx = (rxPct / 100) * SVG_W;
+          const ry = (ryPct / 100) * SVG_H - 16;
+
+          const puckRadius = 35;
+          const arrowGap = 11;
+
+          let p0, p1, p2, p3;
+          let f0, f1, f2, f3;
+
+          if (direction === 'right') {
+            p0 = { x: lx + puckRadius, y: ly };
+            p3 = { x: rx - puckRadius - arrowGap, y: ry };
+            const dx = (p3.x - p0.x) * 0.48;
+            p1 = { x: p0.x + dx, y: p0.y };
+            p2 = { x: p3.x - dx, y: p3.y };
+
+            f0 = { x: p0.x + 3, y: p0.y + 6 };
+            f3 = { x: p3.x - 2, y: p3.y - 5 };
+            f1 = { x: f0.x + dx * 1.04, y: f0.y };
+            f2 = { x: f3.x - dx * 1.04, y: f3.y };
+          } else {
+            p0 = { x: rx - puckRadius, y: ry };
+            p3 = { x: lx + puckRadius + arrowGap, y: ly };
+            const dx = (p0.x - p3.x) * 0.48;
+            p1 = { x: p0.x - dx, y: p0.y };
+            p2 = { x: p3.x + dx, y: p3.y };
+
+            f0 = { x: p0.x - 3, y: p0.y + 6 };
+            f3 = { x: p3.x + 2, y: p3.y - 5 };
+            f1 = { x: f0.x - dx * 1.04, y: f0.y };
+            f2 = { x: f3.x + dx * 1.04, y: f3.y };
+          }
+
+          const mainD = `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} C ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}, ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`;
+          const filD = `M ${f0.x.toFixed(1)} ${f0.y.toFixed(1)} C ${f1.x.toFixed(1)} ${f1.y.toFixed(1)}, ${f2.x.toFixed(1)} ${f2.y.toFixed(1)}, ${f3.x.toFixed(1)} ${f3.y.toFixed(1)}`;
+
+          curveAuraEl.setAttribute('d', mainD);
+          curveCoreEl.setAttribute('d', mainD);
+          curveFilamentEl.setAttribute('d', filD);
+          curvePulseEl.setAttribute('d', mainD);
+
+          const nearEnd = evalCubicBezier(0.90, p0, p1, p2, p3);
+          const angle = Math.atan2(p3.y - nearEnd.y, p3.x - nearEnd.x);
+          const tipX = p3.x + Math.cos(angle) * 13;
+          const tipY = p3.y + Math.sin(angle) * 13;
+          const backX = p3.x - Math.cos(angle) * 3;
+          const backY = p3.y - Math.sin(angle) * 3;
+          const notchX = p3.x + Math.cos(angle) * 1.5;
+          const notchY = p3.y + Math.sin(angle) * 1.5;
+          const perpX = -Math.sin(angle) * 7.2;
+          const perpY = Math.cos(angle) * 7.2;
+
+          arrowHeadEl.setAttribute(
+            'points',
+            `${(backX + perpX).toFixed(1)},${(backY + perpY).toFixed(1)} ${tipX.toFixed(1)},${tipY.toFixed(1)} ${(backX - perpX).toFixed(1)},${(backY - perpY).toFixed(1)} ${notchX.toFixed(1)},${notchY.toFixed(1)}`
+          );
+
+          const mid = evalCubicBezier(0.5, p0, p1, p2, p3);
+          pillCenterEl.style.left = `${(mid.x / SVG_W) * 100}%`;
+          pillCenterEl.style.top = `${(mid.y / SVG_H) * 100}%`;
+
+          const sparkTs = [0.16, 0.31, 0.67, 0.81, 0.88];
+          const sparkOffsets = [7, -6, 6, -7, 8];
+          for (let i = 0; i < sparkEls.length; i++) {
+            const pt = evalCubicBezier(sparkTs[i], p0, p1, p2, p3);
+            sparkEls[i].setAttribute('cx', pt.x.toFixed(1));
+            sparkEls[i].setAttribute('cy', (pt.y + sparkOffsets[i]).toFixed(1));
+          }
+
+          if (ambientMode === 1) {
+            const startX = Math.max(18, lx - 115);
+            const startY = Math.min(SVG_H - 12, ly + 72);
+            const endX = lx - 34;
+            const endY = ly + 12;
+            const ctrlX = (startX + endX) * 0.45;
+            const ctrlY = endY + 14;
+            ambientTrailEl.setAttribute('d', `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+            ambientTrailEl.style.opacity = String(0.85 * streamOpacity);
+            ambientArrowEl.style.opacity = '0';
+          } else if (ambientMode === 2) {
+            const startX = rx - 135;
+            const startY = Math.min(SVG_H - 8, ry + 84);
+            const endX = rx - 46;
+            const endY = ry + 22;
+            const ctrlX = startX + 34;
+            const ctrlY = endY + 14;
+            ambientTrailEl.setAttribute('d', `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+            ambientTrailEl.style.opacity = String(0.85 * streamOpacity);
+            ambientArrowEl.setAttribute(
+              'points',
+              `${(endX - 5).toFixed(1)},${(endY - 6).toFixed(1)} ${(endX + 9).toFixed(1)},${(endY - 2).toFixed(1)} ${(endX - 2).toFixed(1)},${(endY + 7).toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`
+            );
+            ambientArrowEl.style.opacity = String(0.75 * streamOpacity);
+          } else {
+            ambientTrailEl.style.opacity = '0';
+            ambientArrowEl.style.opacity = '0';
+          }
+
+          const blurFilter = streamBlurPx > 0.05 ? `blur(${streamBlurPx.toFixed(2)}px)` : 'none';
+          pillCenterEl.style.filter = blurFilter;
+          pillCenterEl.style.opacity = streamOpacity.toFixed(3);
+          pillCenterEl.style.transform = `translate(-50%, -50%) scale(${(1 - streamBlurPx * 0.011).toFixed(3)})`;
+        }
+
+        function tick(now) {
+          const idleBobA = Math.sin(now * 0.0014) * 1.6;
+          const idleBobB = Math.cos(now * 0.00125) * 1.6;
+
+          let blurPx = 0;
+          let scale = 1;
+          let opacity = 1;
+
+          if (animState.active) {
+            const rawT = Math.min(1, (now - animState.startTime) / GLIDE_DURATION);
+            const eased = easeInOutCubic(rawT);
+
+            const arcBell = Math.sin(Math.PI * rawT);
+            liveLeft.x = animState.fromLeft.x + (animState.toScene.left.x - animState.fromLeft.x) * eased;
+            liveLeft.y = animState.fromLeft.y + (animState.toScene.left.y - animState.fromLeft.y) * eased + arcBell * 3.8 * animState.arcSignLeft;
+
+            liveRight.x = animState.fromRight.x + (animState.toScene.right.x - animState.fromRight.x) * eased;
+            liveRight.y = animState.fromRight.y + (animState.toScene.right.y - animState.fromRight.y) * eased + arcBell * 3.8 * animState.arcSignRight;
+
+            const blurEnvelope = Math.sin(Math.PI * rawT);
+            blurPx = blurEnvelope * 9.5;
+            scale = 1 - blurEnvelope * 0.13;
+            opacity = 1 - blurEnvelope * 0.56;
+
+            if (!animState.swapped && rawT >= 0.5) {
+              animState.swapped = true;
+              displayedScene = animState.toScene;
+              applyNodeVisuals('left', displayedScene.left, ++renderCounter);
+              applyNodeVisuals('right', displayedScene.right, ++renderCounter);
+              pillCenterEl.textContent = getLocalizedVerb(displayedScene);
+              liveDirection = displayedScene.direction;
+              liveAmbientMode = displayedScene.ambientMode;
+            }
+
+            if (rawT >= 1) {
+              animState.active = false;
+              liveLeft.x = animState.toScene.left.x;
+              liveLeft.y = animState.toScene.left.y;
+              liveRight.x = animState.toScene.right.x;
+              liveRight.y = animState.toScene.right.y;
+              blurPx = 0;
+              scale = 1;
+              opacity = 1;
+            }
+          }
+
+          const renderLeftY = liveLeft.y + idleBobA;
+          const renderRightY = liveRight.y + idleBobB;
+
+          nodeLeftEl.style.left = `${liveLeft.x.toFixed(3)}%`;
+          nodeLeftEl.style.top = `${renderLeftY.toFixed(3)}%`;
+          nodeLeftEl.style.filter = blurPx > 0.05 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
+          nodeLeftEl.style.opacity = opacity.toFixed(3);
+          nodeLeftEl.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+
+          nodeRightEl.style.left = `${liveRight.x.toFixed(3)}%`;
+          nodeRightEl.style.top = `${renderRightY.toFixed(3)}%`;
+          nodeRightEl.style.filter = blurPx > 0.05 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
+          nodeRightEl.style.opacity = opacity.toFixed(3);
+          nodeRightEl.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+
+          updateConnectingStream(
+            liveLeft.x,
+            renderLeftY,
+            liveRight.x,
+            renderRightY,
+            liveDirection,
+            liveAmbientMode,
+            blurPx * 0.75,
+            1 - (blurPx / 9.5) * 0.48
+          );
+
+          requestAnimationFrame(tick);
+        }
+
+        requestAnimationFrame(tick);
+        setInterval(startBlurGlideTransition, 3000);
+      })();
+
+      /* =====================================================================
+         2. CLOUDFLARE D1 ROOM CREATION, JOINING & RECENT ROOMS
+         ===================================================================== */
+      const RECENT_ROOMS_KEY = 'dnd_yi_recent_rooms_v1';
+      const MAPPER_PAGE = 'd_collaborative_relationship_mapper.html';
+      let pendingModalRoomCode = '';
+
+      function isOnMapperPath() {
+        const p = window.location.pathname.toLowerCase();
+        return p.endsWith('/' + MAPPER_PAGE) || p.endsWith('/d_collaborative_relationship_mapper');
+      }
+
+      function navigateToMapper(url) {
+        const resolved = new URL(url, window.location.href);
+        if (resolved.pathname.toLowerCase() === window.location.pathname.toLowerCase()) {
+          showAlert(t('home.alertMapperMissing', { page: MAPPER_PAGE }));
+          return;
+        }
+        window.location.href = resolved.href;
+      }
+
+      function getSessionPasswordKey(code) {
+        return `dnd_yi_room_pw_${code}`;
+      }
+
+      function saveSessionPassword(code, password) {
+        try { sessionStorage.setItem(getSessionPasswordKey(code), password || ''); } catch (_) {}
+      }
+
+      function getSessionPassword(code) {
+        try { return sessionStorage.getItem(getSessionPasswordKey(code)) || ''; } catch (_) { return ''; }
+      }
+
+      function extractRoomCode(rawInput) {
+        const trimmed = String(rawInput || '').trim();
+        if (!trimmed) return '';
+        try {
+          if (trimmed.includes('://') || trimmed.includes('room=')) {
+            const url = new URL(trimmed.startsWith('http') ? trimmed : 'https://placeholder.local/' + trimmed.replace(/^\/+/, ''));
+            const param = url.searchParams.get('room');
+            if (param) return param.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+          }
+        } catch (_) {}
+        return trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      }
+
+      function generateLocalRoomCode() {
+        const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+        return code;
+      }
+
+      function getRecentRooms() {
+        try {
+          const raw = localStorage.getItem(RECENT_ROOMS_KEY);
+          const list = raw ? JSON.parse(raw) : [];
+          return Array.isArray(list) ? list : [];
+        } catch (_) { return []; }
+      }
+
+      function saveRecentRoom(code, title) {
+        const cleanCode = extractRoomCode(code);
+        if (!cleanCode) return;
+        const untitled = t('brand.untitled');
+        const existing = getRecentRooms().filter(r => r.code !== cleanCode);
+        existing.unshift({
+          code: cleanCode,
+          title: (title || untitled).trim() || untitled,
+          lastVisited: Date.now()
+        });
+        try { localStorage.setItem(RECENT_ROOMS_KEY, JSON.stringify(existing.slice(0, 8))); } catch (_) {}
+      }
+
+      function removeRecentRoom(code) {
+        const updated = getRecentRooms().filter(r => r.code !== code);
+        try { localStorage.setItem(RECENT_ROOMS_KEY, JSON.stringify(updated)); } catch (_) {}
+        renderRecentRooms();
+      }
+
+      function showAlert(msg) {
+        const banner = document.getElementById('alertBanner');
+        document.getElementById('alertBannerText').textContent = msg;
+        banner.classList.remove('hidden');
+      }
+
+      function hideAlert() {
+        document.getElementById('alertBanner').classList.add('hidden');
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function openPasswordPromptModal(code, title, errorMessage = '') {
+        pendingModalRoomCode = code;
+        document.getElementById('pwModalRoomCode').textContent = code;
+        document.getElementById('pwModalRoomTitle').textContent = title || `Campaign ${code}`;
+        document.getElementById('pwModalInput').value = '';
+
+        const errBox = document.getElementById('pwModalErrorBox');
+        if (errorMessage) {
+          errBox.textContent = errorMessage;
+          errBox.classList.remove('hidden');
+        } else {
+          errBox.classList.add('hidden');
+        }
+
+        document.getElementById('passwordPromptModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('pwModalInput').focus(), 40);
+      }
+
+      function closePasswordPromptModal() {
+        pendingModalRoomCode = '';
+        document.getElementById('passwordPromptModal').classList.add('hidden');
+      }
+
+      async function verifyAndEnterRoom(code, password) {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+
+        if (res.status === 404) return { status: 'not_found' };
+        if (res.status === 401) return { status: 'wrong_password' };
+        if (!res.ok) throw new Error('Server error ' + res.status);
+
+        const roomData = await res.json();
+        saveSessionPassword(code, password);
+        saveRecentRoom(code, roomData.title || `Campaign ${code}`);
+        navigateToMapper(`${MAPPER_PAGE}?room=${encodeURIComponent(code)}`);
+        return { status: 'ok' };
+      }
+
+      function resetJoinButton(joinBtn) {
+        joinBtn.disabled = false;
+        joinBtn.innerHTML = `<span data-i18n="home.btnJoin">${escapeHtml(t('home.btnJoin'))}</span><span>→</span>`;
+      }
+
+      async function beginJoinFlow(rawCodeInput, passwordInput = '') {
+        hideAlert();
+        const code = extractRoomCode(rawCodeInput);
+
+        if (!code || code.length < 4) {
+          showAlert(t('home.alertInvalidCode'));
+          return;
+        }
+
+        const joinBtn = document.getElementById('btnJoinRoom');
+        joinBtn.disabled = true;
+        joinBtn.innerHTML = `<span>${escapeHtml(t('home.btnChecking'))}</span>`;
+
+        try {
+          if (passwordInput) {
+            const result = await verifyAndEnterRoom(code, passwordInput);
+            if (result.status === 'not_found') {
+              showAlert(t('home.alertRoomNotExist', { code }));
+            } else if (result.status === 'wrong_password') {
+              showAlert(t('home.alertWrongPw', { code }));
+              document.getElementById('joinPasswordInput').focus();
+            }
+            resetJoinButton(joinBtn);
+            return;
+          }
+
+          const infoRes = await fetch(`/api/rooms/${encodeURIComponent(code)}/info`);
+          if (infoRes.status === 404) {
+            showAlert(t('home.alertRoomNotExist', { code }));
+            resetJoinButton(joinBtn);
+            return;
+          }
+          if (!infoRes.ok) throw new Error('Server error ' + infoRes.status);
+
+          const info = await infoRes.json();
+
+          if (!info.requiresPassword) {
+            saveSessionPassword(code, '');
+            saveRecentRoom(code, info.title || `Campaign ${code}`);
+            navigateToMapper(`${MAPPER_PAGE}?room=${encodeURIComponent(code)}`);
+            resetJoinButton(joinBtn);
+            return;
+          }
+
+          const cachedPw = getSessionPassword(code);
+          if (cachedPw) {
+            const cachedResult = await verifyAndEnterRoom(code, cachedPw);
+            if (cachedResult.status === 'ok') {
+              resetJoinButton(joinBtn);
+              return;
+            }
+          }
+
+          resetJoinButton(joinBtn);
+          openPasswordPromptModal(code, info.title);
+        } catch (err) {
+          saveSessionPassword(code, passwordInput || '');
+          saveRecentRoom(code, `Campaign ${code}`);
+          navigateToMapper(`${MAPPER_PAGE}?room=${encodeURIComponent(code)}&local=1`);
+          resetJoinButton(joinBtn);
+        }
+      }
+
+      function renderRecentRooms() {
+        const rooms = getRecentRooms();
+        const section = document.getElementById('recentRoomsSection');
+        const grid = document.getElementById('recentRoomsGrid');
+
+        if (rooms.length === 0) {
+          section.classList.add('hidden');
+          return;
+        }
+
+        const locale = window.D1_I18N && window.D1_I18N.getLang() === 'zh-Hant' ? 'zh-HK' : undefined;
+        section.classList.remove('hidden');
+        grid.innerHTML = rooms.map(r => {
+          const dateStr = new Date(r.lastVisited).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+          return `
+            <div class="indigo-card hover:border-white/60 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 transition">
+              <button type="button" data-rejoin-room="${escapeHtml(r.code)}" class="rejoin-room-btn flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white truncate">${escapeHtml(r.title)}</div>
+                  <div class="text-[10px] text-white/65">${escapeHtml(t('home.lastOpened', { date: dateStr }))}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-indigoPanel border border-white/25 font-mono text-xs font-bold tracking-wider text-white shrink-0">
+                  ${escapeHtml(r.code)}
+                </span>
+              </button>
+              <button type="button" data-remove-room="${escapeHtml(r.code)}" title="${escapeHtml(t('home.removeRecentTitle'))}" class="text-white/55 hover:text-white text-xs font-bold px-1.5 py-1">✕</button>
+            </div>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.rejoin-room-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const code = btn.getAttribute('data-rejoin-room');
+            if (code) beginJoinFlow(code, '');
+          });
+        });
+
+        grid.querySelectorAll('[data-remove-room]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            removeRecentRoom(btn.getAttribute('data-remove-room'));
+          });
+        });
+      }
+
+      document.querySelectorAll('.toggle-pw-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('data-toggle-pw');
+          const input = document.getElementById(targetId);
+          if (!input) return;
+          const isHidden = input.type === 'password';
+          input.type = isHidden ? 'text' : 'password';
+          const key = isHidden ? 'home.hide' : 'home.show';
+          btn.setAttribute('data-i18n', key);
+          btn.textContent = t(key);
+        });
+      });
+
+      document.getElementById('createRoomForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideAlert();
+
+        const btn = document.getElementById('btnCreateRoom');
+        const title = document.getElementById('campaignTitleInput').value.trim() || t('brand.untitled');
+        const password = document.getElementById('campaignPasswordInput').value.trim();
+        const creatorPasscode = document.getElementById('creatorPasscodeInput').value.trim();
+
+        if (!password) {
+          showAlert(t('home.alertSetPwFirst'));
+          document.getElementById('campaignPasswordInput').focus();
+          return;
+        }
+
+        if (!creatorPasscode) {
+          showAlert(t('home.alertSetCreatorPasscode'));
+          document.getElementById('creatorPasscodeInput').focus();
+          return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = `<span>${escapeHtml(t('home.btnCreating'))}</span>`;
+
+        try {
+          const res = await fetch('/api/rooms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, password, creatorPasscode })
+          });
+
+          if (res.status === 403 || res.status === 401) {
+            showAlert(t('home.alertWrongCreatorPasscode'));
+            const passInput = document.getElementById('creatorPasscodeInput');
+            passInput.focus();
+            passInput.select();
+            return;
+          }
+
+          if (!res.ok) {
+            let errMsg = '';
+            try {
+              const errBody = await res.json();
+              errMsg = errBody.error || '';
+            } catch (_) {}
+            if (errMsg.includes('not configured')) {
+              showAlert(t('home.alertCreatorNotConfigured'));
+            } else {
+              showAlert(errMsg || `Server error (${res.status})`);
+            }
+            return;
+          }
+
+          const created = await res.json();
+          const code = extractRoomCode(created.code);
+          saveSessionPassword(code, password);
+          saveRecentRoom(code, created.title || title);
+          navigateToMapper(`${MAPPER_PAGE}?room=${encodeURIComponent(code)}`);
+        } catch (err) {
+          const fallbackCode = generateLocalRoomCode();
+          saveSessionPassword(fallbackCode, password);
+          saveRecentRoom(fallbackCode, title);
+          navigateToMapper(`${MAPPER_PAGE}?room=${encodeURIComponent(fallbackCode)}&local=1`);
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = `<span data-i18n="home.btnCreate">${escapeHtml(t('home.btnCreate'))}</span><span>→</span>`;
+        }
+      });
+
+      document.getElementById('joinRoomForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawCode = document.getElementById('joinCodeInput').value;
+        const password = document.getElementById('joinPasswordInput').value.trim();
+        beginJoinFlow(rawCode, password);
+      });
+
+      document.getElementById('passwordPromptForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!pendingModalRoomCode) return;
+
+        const submitBtn = document.getElementById('btnSubmitPwModal');
+        const errBox = document.getElementById('pwModalErrorBox');
+        const password = document.getElementById('pwModalInput').value.trim();
+
+        errBox.classList.add('hidden');
+        submitBtn.disabled = true;
+        submitBtn.textContent = t('home.btnVerifying');
+
+        try {
+          const result = await verifyAndEnterRoom(pendingModalRoomCode, password);
+          if (result.status === 'not_found') {
+            closePasswordPromptModal();
+            showAlert(t('home.alertRoomNotExist', { code: pendingModalRoomCode }));
+          } else if (result.status === 'wrong_password') {
+            errBox.textContent = t('home.pwModalErrorRetry');
+            errBox.classList.remove('hidden');
+            document.getElementById('pwModalInput').select();
+          }
+        } catch (_) {
+          errBox.textContent = t('home.pwModalErrorServer');
+          errBox.classList.remove('hidden');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = t('home.btnUnlockEnter');
+        }
+      });
+
+      document.getElementById('btnClosePwModal').addEventListener('click', closePasswordPromptModal);
+      document.getElementById('btnCancelPwModal').addEventListener('click', closePasswordPromptModal);
+      document.getElementById('btnCloseAlert').addEventListener('click', hideAlert);
+
+      window.addEventListener('d1:langchange', () => {
+        renderRecentRooms();
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      if (isOnMapperPath()) {
+        showAlert(t('home.alertMapperMissing', { page: MAPPER_PAGE }));
+      } else if (params.get('error') === 'not_found') {
+        const missingCode = params.get('code') || '';
+        showAlert(t('home.alertRoomMissingParam', { code: missingCode ? '"' + missingCode + '"' : '' }));
+      } else if (params.get('room')) {
+        const inviteCode = extractRoomCode(params.get('room'));
+        if (inviteCode) {
+          document.getElementById('joinCodeInput').value = inviteCode;
+          beginJoinFlow(inviteCode, '');
+        }
+      }
+
+      renderRecentRooms();
+    })();
+  </script>
+</body>
+</html>
