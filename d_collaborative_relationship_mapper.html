@@ -50,6 +50,17 @@
       bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
       left: calc(0.75rem + env(safe-area-inset-left, 0px));
     }
+    .sidebar-restore-pill {
+      bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+      right: calc(0.75rem + env(safe-area-inset-right, 0px));
+    }
+    @media (min-width: 640px) {
+      .sidebar-restore-pill {
+        bottom: auto;
+        top: 0.625rem;
+        right: 0.625rem;
+      }
+    }
     .d20-emblem-wrap, .d20-emblem-wrap * {
       filter: none !important;
       text-shadow: none !important;
@@ -243,14 +254,9 @@
         <span class="hidden lg:inline" data-i18n="mapper.linkEntries">Link Entries</span>
       </button>
 
-      <button id="btnExportJson" type="button" class="indigo-control px-1.5 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0" title="Export Campaign JSON" data-i18n-title="mapper.exportTitle">
-        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span class="hidden xl:inline" data-i18n="mapper.export">Export</span>
-      </button>
-
-      <button id="btnImportJson" type="button" class="indigo-control px-1.5 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0" title="Import Campaign JSON" data-i18n-title="mapper.importTitle">
-        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span class="hidden xl:inline" data-i18n="mapper.import">Import</span>
+      <button id="btnDataBackup" type="button" class="indigo-control px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0" title="Export or Import Campaign JSON" data-i18n-title="mapper.dataTitle">
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+        <span class="hidden sm:inline" data-i18n="mapper.dataBtn">JSON</span>
       </button>
       <input id="importJsonInput" type="file" accept=".json" class="hidden" />
     </div>
@@ -315,9 +321,15 @@
       </div>
 
       <div class="zoom-controls-dock fixed sm:absolute z-20 flex items-center gap-1.5 indigo-panel p-1.5 rounded-xl shadow-2xl">
-        <button id="btnZoomIn" type="button" title="Zoom In" data-i18n-title="mapper.zoomInTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">+</button>
-        <button id="btnZoomOut" type="button" title="Zoom Out" data-i18n-title="mapper.zoomOutTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">−</button>
-        <button id="btnZoomFit" type="button" title="Fit View" data-i18n-title="mapper.fitTitle" data-i18n="mapper.fit" class="indigo-control px-3 sm:px-2.5 h-9 sm:h-8 rounded-lg font-semibold text-xs sm:text-[11px] flex items-center justify-center">Fit</button>
+        <button id="btnWebZoomToggle" type="button" aria-expanded="true" title="Hide Zoom" data-i18n-title="map.hideZoom" class="indigo-control px-2 h-9 sm:h-8 rounded-lg font-bold text-xs flex items-center justify-center gap-1">
+          <span id="webZoomToggleChevron" aria-hidden="true">‹</span>
+          <span id="webZoomToggleLabel" class="hidden text-[11px]" data-i18n="map.showZoom">Zoom</span>
+        </button>
+        <div id="webZoomButtons" class="flex items-center gap-1.5">
+          <button id="btnZoomIn" type="button" title="Zoom In" data-i18n-title="mapper.zoomInTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">+</button>
+          <button id="btnZoomOut" type="button" title="Zoom Out" data-i18n-title="mapper.zoomOutTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">−</button>
+          <button id="btnZoomFit" type="button" title="Fit View" data-i18n-title="mapper.fitTitle" data-i18n="mapper.fit" class="indigo-control px-3 sm:px-2.5 h-9 sm:h-8 rounded-lg font-semibold text-xs sm:text-[11px] flex items-center justify-center">Fit</button>
+        </div>
       </div>
     </section>
 
@@ -337,9 +349,19 @@
     <section id="mapViewSection" class="hidden flex-1 min-h-0 relative astral-canvas-bg overflow-hidden">
       <canvas id="mapCanvas" class="block w-full h-full touch-none cursor-grab"></canvas>
 
-      <!-- Compact Single-Row Floating Map Toolbar -->
-      <div class="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-col items-start gap-1.5 pointer-events-none">
+      <!-- Compact Single-Row Floating Map Toolbar (Hideable to left edge) -->
+      <div id="mapToolbarWrap" class="absolute top-2.5 left-2.5 right-2.5 sm:pr-[332px] z-20 flex flex-col items-start gap-1.5 pointer-events-none">
+        <button id="btnMapToolbarShow" type="button" title="Map Tools" data-i18n-title="map.showToolbar" class="hidden pointer-events-auto indigo-panel px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-2xl">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>
+          <span data-i18n="map.showToolbar">Map Tools</span>
+          <span aria-hidden="true">›</span>
+        </button>
+
         <div id="mapToolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Map Controls" aria-controls="mapCanvas" class="pointer-events-auto max-w-full flex-wrap sm:flex-nowrap sm:overflow-x-auto no-scrollbar indigo-panel rounded-xl p-1 flex items-center gap-1 shadow-2xl">
+          <button id="btnMapToolbarHide" type="button" title="Hide Map Bar" data-i18n-title="map.hideToolbar" aria-label="Hide Map Bar" aria-expanded="true" class="indigo-control w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0">
+            <span aria-hidden="true">‹</span>
+          </button>
+
           <div role="group" aria-label="Map Mode" class="flex items-center gap-0.5 bg-indigoBg/70 p-0.5 rounded-lg border border-white/15 shrink-0">
             <button id="btnMapModePlay" type="button" aria-pressed="true" class="indigo-control-active px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 shrink-0 transition">
               <span data-i18n="map.playMode">Play</span>
@@ -372,9 +394,6 @@
             </button>
             <button id="btnMapAddTown" type="button" class="hidden indigo-control-active px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0">
               <span data-i18n="map.addTownMap">Add Town Map</span>
-            </button>
-            <button id="btnMapWorldSettingsBtn" type="button" title="Remove World Map" data-i18n-title="map.removeWorldMap" class="hidden indigo-control px-2 py-1 rounded-lg text-[11px] font-semibold text-[#ff6b9d] shrink-0">
-              <span aria-hidden="true">✕</span>
             </button>
           </div>
 
@@ -417,7 +436,7 @@
           <span class="text-[11px] font-bold uppercase tracking-wider text-white" data-i18n="map.blueprintTitle">Blueprint Tray</span>
           <button id="btnCloseMapBlueprint" type="button" class="indigo-control w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center" aria-label="Close">✕</button>
         </div>
-        <div class="p-2 bg-indigoPanel border-b border-white/15 shrink-0">
+        <div class="p-2 bg-indigoPanel border-b border-white/15 shrink-0 space-y-2">
           <div class="flex items-center gap-1 bg-indigoBg/70 p-0.5 rounded-xl border border-white/15">
             <button id="tabBpUnplaced" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-bold indigo-control-active">
               <span data-i18n="map.unplaced">Unplaced</span> (<span id="bpUnplacedCount">0</span>)
@@ -426,22 +445,52 @@
               <span data-i18n="map.placed">Placed</span> (<span id="bpPlacedCount">0</span>)
             </button>
           </div>
+          <div id="mapBpCatBar" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <button type="button" data-bp-cat="all" class="bp-cat-pill px-2 py-0.5 rounded-md text-[10px] font-bold indigo-control-active shrink-0" data-i18n="cat.all">All</button>
+            <button type="button" data-bp-cat="person" title="People" data-i18n-title="cat.person" aria-label="People" class="bp-cat-pill p-1.5 rounded-md indigo-control shrink-0"><span class="block w-2.5 h-2.5 rounded-full bg-[#ff3b7f]"></span></button>
+            <button type="button" data-bp-cat="place" title="Places" data-i18n-title="cat.place" aria-label="Places" class="bp-cat-pill p-1.5 rounded-md indigo-control shrink-0"><span class="block w-2.5 h-2.5 rounded-full bg-[#00d285]"></span></button>
+            <button type="button" data-bp-cat="mission" title="Missions" data-i18n-title="cat.mission" aria-label="Missions" class="bp-cat-pill p-1.5 rounded-md indigo-control shrink-0"><span class="block w-2.5 h-2.5 rounded-full bg-[#ffb703]"></span></button>
+            <button type="button" data-bp-cat="faction" title="Factions" data-i18n-title="cat.faction" aria-label="Factions" class="bp-cat-pill p-1.5 rounded-md indigo-control shrink-0"><span class="block w-2.5 h-2.5 rounded-full bg-[#9d4edd]"></span></button>
+            <button type="button" data-bp-cat="item" title="Items" data-i18n-title="cat.item" aria-label="Items" class="bp-cat-pill p-1.5 rounded-md indigo-control shrink-0"><span class="block w-2.5 h-2.5 rounded-full bg-[#00b4d8]"></span></button>
+          </div>
         </div>
         <div id="mapBpLinkedBox" class="hidden p-2.5 bg-[#ffb703]/10 border-b border-[#ffb703]/35 shrink-0"></div>
         <div id="mapBlueprintList" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
       </aside>
 
-      <!-- Floating Pin Quick-Card Popover -->
-      <div id="mapQuickCard" class="hidden absolute z-30 indigo-panel rounded-2xl shadow-2xl overflow-hidden border border-white/30"></div>
+      <!-- Unified Collapsible Right-Hand Sidebar (Details | Missions) -->
+      <button id="btnMapSidebarShow" type="button" class="hidden sidebar-restore-pill fixed sm:absolute z-30 indigo-panel px-3 sm:px-2.5 h-12 sm:h-auto sm:py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-2xl">
+        <span aria-hidden="true">‹</span>
+        <span data-i18n="map.showSidebar">Info &amp; Quests</span>
+        <span id="mapSidebarShowBadge" class="hidden cat-count-badge px-1.5 py-0.5 rounded text-[9.5px] font-bold leading-none">0</span>
+      </button>
 
-      <!-- Edit Maps Floating Layer Properties Panel -->
-      <aside id="mapLayerPanel" class="hidden absolute top-14 right-2.5 z-20 w-[264px] max-w-[calc(100%-1.25rem)] indigo-panel rounded-2xl shadow-2xl overflow-hidden flex flex-col"></aside>
+      <aside id="mapRightSidebar" class="hidden absolute top-2.5 right-2.5 bottom-2.5 z-30 w-[calc(100%-1.25rem)] max-w-[330px] sm:w-[320px] indigo-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div class="p-2 bg-indigoCard border-b border-white/20 flex items-center gap-1.5 shrink-0">
+          <div class="flex-1 flex items-center gap-1 bg-indigoBg/70 p-0.5 rounded-xl border border-white/15 min-w-0">
+            <button id="tabMapRightDetails" type="button" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold text-white/75 hover:text-white truncate transition" data-i18n="map.tabDetails">Details</button>
+            <button id="tabMapRightMissions" type="button" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold indigo-control-active flex items-center justify-center gap-1.5 truncate transition">
+              <span data-i18n="map.tabMissions">Missions</span>
+              <span id="mapMissionsActiveBadge" class="hidden cat-count-badge px-1.5 py-0.5 rounded text-[9.5px] font-bold leading-none">0</span>
+            </button>
+          </div>
+          <button id="btnMapSidebarHide" type="button" title="Hide Panel" data-i18n-title="map.hideSidebar" aria-label="Hide Panel" class="indigo-control w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0">
+            <span aria-hidden="true">›</span>
+          </button>
+        </div>
+        <div id="mapRightSidebarBody" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3"></div>
+      </aside>
 
-      <!-- Map Zoom Controls Dock (safe-area aware) -->
+      <!-- Map Zoom Controls Dock (Collapsible, Fit-free, safe-area aware) -->
       <div class="zoom-controls-dock fixed sm:absolute z-20 flex items-center gap-1.5 indigo-panel p-1.5 rounded-xl shadow-2xl">
-        <button id="btnMapZoomIn" type="button" title="Zoom In Map" data-i18n-title="map.zoomInTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">+</button>
-        <button id="btnMapZoomOut" type="button" title="Zoom Out Map" data-i18n-title="map.zoomOutTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">−</button>
-        <button id="btnMapZoomFit" type="button" title="Fit View" data-i18n-title="mapper.fitTitle" data-i18n="map.fitWorld" class="indigo-control px-3 sm:px-2.5 h-9 sm:h-8 rounded-lg font-semibold text-xs sm:text-[11px] flex items-center justify-center">Fit</button>
+        <button id="btnMapZoomToggle" type="button" aria-expanded="true" title="Hide Zoom" data-i18n-title="map.hideZoom" class="indigo-control px-2 h-9 sm:h-8 rounded-lg font-bold text-xs flex items-center justify-center gap-1">
+          <span id="mapZoomToggleChevron" aria-hidden="true">‹</span>
+          <span id="mapZoomToggleLabel" class="hidden text-[11px]" data-i18n="map.showZoom">Zoom</span>
+        </button>
+        <div id="mapZoomButtons" class="flex items-center gap-1.5">
+          <button id="btnMapZoomIn" type="button" title="Zoom In Map" data-i18n-title="map.zoomInTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">+</button>
+          <button id="btnMapZoomOut" type="button" title="Zoom Out Map" data-i18n-title="map.zoomOutTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">−</button>
+        </div>
       </div>
     </section>
 
@@ -462,7 +511,7 @@
       <div id="nodeInspectorViewContent" class="flex-1 min-h-0 flex flex-col">
         <div class="flex-1 overflow-y-auto p-4 space-y-4">
           <div class="relative rounded-2xl overflow-hidden border border-white/20 bg-indigoCard min-h-[175px] flex flex-col justify-end p-4 shadow-lg">
-            <div id="viewPreviewImgLayer" class="absolute inset-0 bg-cover bg-center pointer-events-none transition-opacity duration-150" style="opacity: 0;"></div>
+            <div id="viewPreviewImgLayer" class="absolute inset-0 overflow-hidden pointer-events-none transition-opacity duration-150" style="opacity: 0;"><img id="viewPreviewImgEl" class="w-full h-full object-cover pointer-events-none select-none" alt="" /></div>
             <div id="viewPreviewGradLayer" class="absolute inset-0 bg-gradient-to-t from-[#141742] via-[#141742]/80 to-[#1b1f54]/45 pointer-events-none transition-opacity duration-150"></div>
 
             <div class="relative z-10 space-y-2">
@@ -511,7 +560,7 @@
       <!-- Full Editable Entity Inspector Mode -->
       <div id="nodeInspectorEditContent" class="hidden flex-1 overflow-y-auto p-4 space-y-4">
         <div class="relative rounded-2xl overflow-hidden border border-white/20 bg-indigoCard min-h-[130px] flex flex-col justify-end p-3.5">
-          <div id="inspectorPreviewImgLayer" class="absolute inset-0 bg-cover bg-center pointer-events-none transition-opacity duration-150" style="opacity: 0;"></div>
+          <div id="inspectorPreviewImgLayer" class="absolute inset-0 overflow-hidden pointer-events-none transition-opacity duration-150" style="opacity: 0;"><img id="inspectorPreviewImgEl" class="w-full h-full object-cover pointer-events-none select-none" alt="" /></div>
           <div id="inspectorPreviewGradLayer" class="absolute inset-0 bg-gradient-to-t from-[#141742] via-[#141742]/80 to-[#1b1f54]/45 pointer-events-none transition-opacity duration-150"></div>
 
           <div class="relative z-10 flex items-end justify-between gap-2">
@@ -562,6 +611,14 @@
           <div class="grid grid-cols-2 gap-1.5 bg-indigoPanel p-1 rounded-xl border border-white/20">
             <button id="inspRoleNpcBtn" type="button" data-i18n="role.npc" class="py-1.5 rounded-lg text-xs font-bold indigo-control-active transition">NPC</button>
             <button id="inspRolePlayerBtn" type="button" data-i18n="role.player" class="py-1.5 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition">Player</button>
+          </div>
+        </div>
+
+        <div id="inspMissionStateSection" class="hidden indigo-card rounded-xl p-2.5">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-white/85 mb-1.5" data-i18n="insp.missionStateLabel">Mission Progress</label>
+          <div class="grid grid-cols-2 gap-1.5 bg-indigoPanel p-1 rounded-xl border border-white/20">
+            <button id="inspMissionInProgressBtn" type="button" data-i18n="mission.inProgress" class="py-1.5 rounded-lg text-xs font-bold indigo-control-active transition">In Progress</button>
+            <button id="inspMissionCompletedBtn" type="button" data-i18n="mission.completed" class="py-1.5 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition">Completed</button>
           </div>
         </div>
 
@@ -652,6 +709,42 @@
                 <span id="cardBgOpacityLabel" class="font-bold text-white">35%</span>
               </div>
               <input id="cardBgOpacitySlider" type="range" min="10" max="95" value="35" class="w-full h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+            </div>
+
+            <div id="inspFramingControls" class="hidden pt-2.5 border-t border-white/15 space-y-3">
+              <div class="text-[10.5px] font-bold uppercase tracking-wider text-white/85" data-i18n="insp.framingTitle">Image Framing (Drag to Move &amp; Zoom)</div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-white" data-i18n="insp.cardFraming">Card Background</span>
+                  <button id="btnResetCardCrop" type="button" data-i18n="insp.resetCrop" class="indigo-control px-2 py-0.5 rounded-md text-[10px] font-semibold">Reset</button>
+                </div>
+                <div id="cardCropBox" class="relative w-full aspect-[16/9] rounded-xl overflow-hidden border border-white/25 bg-indigoBg cursor-grab touch-none select-none">
+                  <img id="cardCropPreviewImg" draggable="false" class="w-full h-full object-cover pointer-events-none select-none" alt="" />
+                  <div class="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-indigoBg/80 border border-white/15 text-[9.5px] font-semibold text-white/85 pointer-events-none whitespace-nowrap" data-i18n="insp.dragToMove">Drag to reposition</div>
+                </div>
+                <div class="flex items-center gap-2 text-[10.5px] text-white/80">
+                  <span data-i18n="insp.zoom">Zoom</span>
+                  <input id="cardCropZoomSlider" type="range" min="100" max="300" step="1" value="100" class="flex-1 h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+                  <span id="cardCropZoomLabel" class="font-bold text-white w-9 text-right">100%</span>
+                </div>
+              </div>
+
+              <div class="space-y-1.5 pt-2 border-t border-white/10">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-white" data-i18n="insp.iconFraming">Node &amp; Map Icon</span>
+                  <button id="btnResetIconCrop" type="button" data-i18n="insp.resetCrop" class="indigo-control px-2 py-0.5 rounded-md text-[10px] font-semibold">Reset</button>
+                </div>
+                <div id="iconCropBox" class="relative w-24 h-24 mx-auto rounded-full overflow-hidden border-2 border-white/40 bg-indigoBg cursor-grab touch-none select-none shadow-lg">
+                  <img id="iconCropPreviewImg" draggable="false" class="w-full h-full object-cover pointer-events-none select-none" alt="" />
+                </div>
+                <div class="text-center text-[9.5px] text-white/65" data-i18n="insp.dragToMove">Drag to reposition</div>
+                <div class="flex items-center gap-2 text-[10.5px] text-white/80">
+                  <span data-i18n="insp.zoom">Zoom</span>
+                  <input id="iconCropZoomSlider" type="range" min="100" max="300" step="1" value="100" class="flex-1 h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+                  <span id="iconCropZoomLabel" class="font-bold text-white w-9 text-right">100%</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -865,6 +958,36 @@
     </div>
   </div>
 
+  <div id="dataBackupModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="dataBackupTitle">
+    <div class="indigo-panel rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 bg-indigoCard border-b border-white/20 flex items-center justify-between">
+        <h3 id="dataBackupTitle" class="font-bold text-sm text-white" data-i18n="backup.title">Campaign Data (JSON)</h3>
+        <button id="btnCloseDataBackupModal" type="button" class="text-white/80 hover:text-white text-sm font-bold" aria-label="Close">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div id="dataBackupStats" class="text-[11px] font-semibold text-white/75 bg-indigoBg/70 border border-white/15 rounded-xl px-3 py-2 text-center"></div>
+        <button id="btnModalExportJson" type="button" class="w-full indigo-card hover:bg-indigoHover rounded-xl p-3.5 text-left flex items-start gap-3 transition">
+          <div class="w-9 h-9 rounded-lg bg-indigoControl border border-white/25 flex items-center justify-center shrink-0 text-[#00d285]">
+            <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white" data-i18n="backup.exportTitle">Export Campaign JSON</div>
+            <div class="text-[11px] text-white/70 mt-0.5 leading-relaxed" data-i18n="backup.exportDesc">Download a backup file containing all Web entries, links, map layouts, and pins.</div>
+          </div>
+        </button>
+        <button id="btnModalImportJson" type="button" class="w-full indigo-card hover:bg-indigoHover rounded-xl p-3.5 text-left flex items-start gap-3 transition">
+          <div class="w-9 h-9 rounded-lg bg-indigoControl border border-white/25 flex items-center justify-center shrink-0 text-[#ffb703]">
+            <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white" data-i18n="backup.importTitle">Import Campaign JSON</div>
+            <div class="text-[11px] text-white/70 mt-0.5 leading-relaxed" data-i18n="backup.importDesc">Replace current room data with a previously exported JSON file (supports legacy backups).</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div id="mapAssetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="indigo-panel rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
       <div class="px-5 py-3.5 bg-indigoCard border-b border-white/20 flex items-center justify-between">
@@ -872,9 +995,18 @@
         <button id="btnCloseMapAssetModal" type="button" class="text-white/80 hover:text-white text-sm font-bold" aria-label="Close">✕</button>
       </div>
       <div class="p-5 space-y-4">
-        <div id="mapAssetTownNameRow" class="hidden">
-          <label for="mapAssetTownNameInput" class="block text-xs font-semibold text-white mb-1" data-i18n="map.townName">Town Map Name</label>
-          <input id="mapAssetTownNameInput" type="text" maxlength="48" placeholder="e.g. Phandalin, Waterdeep" data-i18n-placeholder="map.townNamePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3 py-2 text-sm text-white outline-none" />
+        <div id="mapAssetPlaceAssignRow" class="hidden space-y-2">
+          <label class="block text-xs font-semibold text-white" data-i18n="map.assignPlaceLabel">Assign Location (Place) *</label>
+          <div class="flex items-center gap-1 bg-indigoBg/80 p-1 rounded-xl border border-white/15">
+            <button id="tabTownPlaceExisting" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-bold indigo-control-active" data-i18n="map.pickExistingPlace">Existing Place</button>
+            <button id="tabTownPlaceNew" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-white/75 hover:text-white" data-i18n="map.createNewPlace">Create New Place</button>
+          </div>
+          <div id="boxTownPlaceExisting">
+            <select id="mapAssetPlaceSelect" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
+          </div>
+          <div id="boxTownPlaceNew" class="hidden">
+            <input id="mapAssetNewPlaceInput" type="text" maxlength="24" placeholder="e.g. Phandalin, Waterdeep" data-i18n-placeholder="map.newPlacePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3 py-2 text-sm text-white outline-none" />
+          </div>
         </div>
 
         <div class="flex items-center gap-1 bg-indigoBg/80 p-1 rounded-xl border border-white/15">
@@ -1112,21 +1244,33 @@
       function buildSerializablePayload() {
         state.deleted = pruneDeletedMap(state.deleted);
         return {
-          nodes: state.nodes.map(n => ({
-            id: n.id,
-            name: n.name,
-            category: n.category,
-            role: n.role,
-            status: n.status,
-            tags: n.tags,
-            notes: n.notes,
-            bgImage: n.bgImage,
-            bgOpacity: n.bgOpacity,
-            x: Math.round(n.x * 10) / 10,
-            y: Math.round(n.y * 10) / 10,
-            pinned: Boolean(n.pinned),
-            updatedAt: n.updatedAt || 1
-          })),
+          nodes: state.nodes.map(n => {
+            const out = {
+              id: n.id,
+              name: n.name,
+              category: n.category,
+              role: n.role,
+              status: n.status,
+              tags: n.tags,
+              notes: n.notes,
+              bgImage: n.bgImage,
+              bgOpacity: n.bgOpacity,
+              x: Math.round(n.x * 10) / 10,
+              y: Math.round(n.y * 10) / 10,
+              pinned: Boolean(n.pinned),
+              updatedAt: n.updatedAt || 1
+            };
+            if (n.category === 'mission') {
+              out.missionStatus = n.missionStatus === 'completed' ? 'completed' : 'in_progress';
+            }
+            if (n.bgImage || !isDefaultCrop(n.bgCrop)) {
+              out.bgCrop = sanitizeCrop(n.bgCrop);
+            }
+            if (n.bgImage || !isDefaultCrop(n.iconCrop)) {
+              out.iconCrop = sanitizeCrop(n.iconCrop);
+            }
+            return out;
+          }),
           edges: state.edges.map(e => ({
             id: e.id,
             source: e.source,
@@ -1561,10 +1705,10 @@
           extraH += 20;
         }
 
-        const radius = node.category === 'person' && node.role === 'player' ? 30 : 26;
+        const radius = node.category === 'person' && node.role === 'player' ? 38 : 34;
         const halfW = Math.max(radius, pillW * 0.5, maxSubW * 0.5) + BOX_PAD_X;
         const topOffset = -radius - BOX_PAD_Y;
-        const bottomOffset = 33 + pillH + extraH + BOX_PAD_Y;
+        const bottomOffset = 42 + pillH + extraH + BOX_PAD_Y;
         node._metrics = { halfW, topOffset, bottomOffset, radius, pillW, pillH };
         return node._metrics;
       }
@@ -1603,6 +1747,32 @@
         requestRender();
       }
 
+      function sanitizeCrop(raw) {
+        const num = (val, fallback) => (Number.isFinite(Number(val)) ? Number(val) : fallback);
+        const x = Math.min(1, Math.max(-1, num(raw && raw.x, 0)));
+        const y = Math.min(1, Math.max(-1, num(raw && raw.y, 0)));
+        const zoom = Math.min(3, Math.max(1, num(raw && raw.zoom, 1)));
+        return {
+          x: Math.round(x * 1000) / 1000,
+          y: Math.round(y * 1000) / 1000,
+          zoom: Math.round(zoom * 1000) / 1000
+        };
+      }
+
+      function isDefaultCrop(crop) {
+        const c = sanitizeCrop(crop);
+        return Math.abs(c.x) < 0.001 && Math.abs(c.y) < 0.001 && Math.abs(c.zoom - 1) < 0.001;
+      }
+
+      function inferMissionStatus(raw, category) {
+        if (category !== 'mission') return undefined;
+        if (raw && raw.missionStatus === 'completed') return 'completed';
+        if (raw && raw.missionStatus === 'in_progress') return 'in_progress';
+        const stText = String((raw && raw.status) || '').trim();
+        if (/^(done|complete|completed|finished|完成|已完成)$/i.test(stText)) return 'completed';
+        return 'in_progress';
+      }
+
       function sanitizeNode(raw) {
         const validCats = ['person', 'place', 'mission', 'faction', 'item'];
         let category = raw.category === 'people' ? 'person' : raw.category;
@@ -1613,11 +1783,14 @@
           name: String(raw.name || t('insp.unnamed')).slice(0, MAX_NAME_LENGTH),
           category,
           role: category === 'person' ? (rawRole === 'player' ? 'player' : 'npc') : undefined,
+          missionStatus: inferMissionStatus(raw, category),
           status: String(raw.status || '').slice(0, MAX_STATUS_LENGTH),
           tags: Array.isArray(raw.tags) ? raw.tags : [],
           notes: raw.notes || '',
           bgImage: raw.bgImage || '',
           bgOpacity: typeof raw.bgOpacity === 'number' ? raw.bgOpacity : 0.35,
+          bgCrop: sanitizeCrop(raw.bgCrop),
+          iconCrop: sanitizeCrop(raw.iconCrop),
           x: typeof raw.x === 'number' ? raw.x : 400,
           y: typeof raw.y === 'number' ? raw.y : 300,
           vx: 0,
@@ -2109,6 +2282,34 @@
         return layouts;
       }
 
+      const webPortraitCache = new Map();
+      function ensureWebPortrait(url) {
+        if (!url) return null;
+        if (webPortraitCache.has(url)) return webPortraitCache.get(url);
+        const entry = { status: 'loading', img: null };
+        webPortraitCache.set(url, entry);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          entry.status = 'ready';
+          entry.img = img;
+          requestRender();
+        };
+        img.onerror = () => {
+          const fallback = new Image();
+          fallback.referrerPolicy = 'no-referrer';
+          fallback.onload = () => {
+            entry.status = 'ready';
+            entry.img = fallback;
+            requestRender();
+          };
+          fallback.onerror = () => { entry.status = 'error'; };
+          fallback.src = url;
+        };
+        img.src = url;
+        return entry;
+      }
+
       function renderCanvas(now = performance.now()) {
         const rect = canvas.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
@@ -2197,8 +2398,9 @@
             ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
           }
 
+          const tgtArrowDist = (tgt.category === 'person' && tgt.role === 'player') ? 38.5 : 35.5;
           const angle = isCurved ? Math.atan2(tgt.y - cy, tgt.x - cx) : Math.atan2(tgt.y - s.y, tgt.x - s.x);
-          const ax = tgt.x - Math.cos(angle) * 28.5, ay = tgt.y - Math.sin(angle) * 28.5;
+          const ax = tgt.x - Math.cos(angle) * tgtArrowDist, ay = tgt.y - Math.sin(angle) * tgtArrowDist;
           ctx.fillStyle = isSelected ? '#ffffff' : tone.stroke;
           ctx.beginPath();
           ctx.moveTo(ax, ay);
@@ -2208,8 +2410,9 @@
           ctx.fill();
 
           if (edge.bidirectional) {
+            const srcArrowDist = (s.category === 'person' && s.role === 'player') ? 38.5 : 35.5;
             const startAngle = isCurved ? Math.atan2(s.y - cy, s.x - cx) : Math.atan2(s.y - tgt.y, s.x - tgt.x);
-            const sxArrow = s.x - Math.cos(startAngle) * 28.5, syArrow = s.y - Math.sin(startAngle) * 28.5;
+            const sxArrow = s.x - Math.cos(startAngle) * srcArrowDist, syArrow = s.y - Math.sin(startAngle) * srcArrowDist;
             ctx.beginPath();
             ctx.moveTo(sxArrow, syArrow);
             ctx.lineTo(sxArrow - 8.5 * Math.cos(startAngle - 0.36), syArrow - 8.5 * Math.sin(startAngle - 0.36));
@@ -2263,8 +2466,8 @@
           ctx.globalAlpha = (isFilterDimmed || isFocusDimmed) ? 0.22 : 1;
 
           // Radial glow of the node's own category colour
-          const glowRadius = isEmphasized ? 62 : 52;
-          const auraGrad = ctx.createRadialGradient(node.x, node.y, 10, node.x, node.y, glowRadius);
+          const glowRadius = isEmphasized ? 76 : 64;
+          const auraGrad = ctx.createRadialGradient(node.x, node.y, 14, node.x, node.y, glowRadius);
           auraGrad.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${isEmphasized ? 0.68 : 0.54})`);
           auraGrad.addColorStop(0.45, `rgba(${gr}, ${gg}, ${gb}, ${isEmphasized ? 0.30 : 0.22})`);
           auraGrad.addColorStop(0.78, `rgba(${gr}, ${gg}, ${gb}, 0.07)`);
@@ -2273,28 +2476,63 @@
           ctx.beginPath(); ctx.arc(node.x, node.y, glowRadius, 0, Math.PI * 2); ctx.fill();
 
           if (isPlayer) {
-            ctx.beginPath(); ctx.arc(node.x, node.y, 27.5, 0, Math.PI * 2);
-            ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.6; ctx.stroke();
+            ctx.beginPath(); ctx.arc(node.x, node.y, 36.5, 0, Math.PI * 2);
+            ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.stroke();
           }
 
           ctx.save();
           ctx.shadowColor = cat.color;
-          ctx.shadowBlur = isEmphasized ? 24 : 16;
-          ctx.beginPath(); ctx.arc(node.x, node.y, 23, 0, Math.PI * 2);
+          ctx.shadowBlur = isEmphasized ? 26 : 18;
+          ctx.beginPath(); ctx.arc(node.x, node.y, 32, 0, Math.PI * 2);
           ctx.fillStyle = cat.color; ctx.fill();
           ctx.restore();
 
-          ctx.beginPath(); ctx.arc(node.x, node.y, 23, 0, Math.PI * 2);
-          ctx.lineWidth = isSelected || isLinkSource ? 3 : (isHovered ? 2.4 : 1.5);
-          ctx.strokeStyle = isSelected || isLinkSource || isHovered ? '#ffffff' : 'rgba(255, 255, 255, 0.72)';
+          let drewPortrait = false;
+          if (node.bgImage) {
+            const pEntry = ensureWebPortrait(node.bgImage);
+            if (pEntry && pEntry.status === 'ready' && pEntry.img) {
+              ctx.save();
+              ctx.beginPath(); ctx.arc(node.x, node.y, 30.5, 0, Math.PI * 2);
+              ctx.fillStyle = '#141742'; ctx.fill();
+              ctx.clip();
+              const ic = sanitizeCrop(node.iconCrop);
+              const iw = pEntry.img.naturalWidth || pEntry.img.width || 1;
+              const ih = pEntry.img.naturalHeight || pEntry.img.height || 1;
+              const sz = 61;
+              const baseScale = Math.max(sz / iw, sz / ih);
+              const dw = iw * baseScale * ic.zoom;
+              const dh = ih * baseScale * ic.zoom;
+              const dx = node.x + ic.x * sz * 0.5 - dw * 0.5;
+              const dy = node.y + ic.y * sz * 0.5 - dh * 0.5;
+              try {
+                ctx.drawImage(pEntry.img, dx, dy, dw, dh);
+                drewPortrait = true;
+              } catch (_) {
+                drewPortrait = false;
+              }
+              ctx.restore();
+            }
+          }
+
+          ctx.beginPath(); ctx.arc(node.x, node.y, 32, 0, Math.PI * 2);
+          ctx.lineWidth = isSelected || isLinkSource ? 3.5 : (isHovered ? 3.2 : (drewPortrait ? 3.2 : 1.8));
+          ctx.strokeStyle = isSelected || isLinkSource
+            ? '#ffffff'
+            : (drewPortrait ? cat.color : (isHovered ? '#ffffff' : 'rgba(255, 255, 255, 0.78)'));
           ctx.stroke();
 
-          drawWhiteCategoryIcon(ctx, node.category, node.x, node.y);
+          if (!drewPortrait) {
+            ctx.save();
+            ctx.translate(node.x, node.y);
+            ctx.scale(1.22, 1.22);
+            drawWhiteCategoryIcon(ctx, node.category, 0, 0);
+            ctx.restore();
+          }
 
           ctx.font = '700 12px Inter, sans-serif';
           const displayName = (node.name || '').slice(0, MAX_NAME_LENGTH);
           const pillW = m.pillW, pillH = m.pillH;
-          const pillX = node.x - pillW * 0.5, pillY = node.y + 33;
+          const pillX = node.x - pillW * 0.5, pillY = node.y + 42;
 
           drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, 11);
           ctx.fillStyle = isSelected ? '#2d3382' : '#141742';
@@ -2347,7 +2585,7 @@
       function hitTestNode(wx, wy) {
         for (let i = state.nodes.length - 1; i >= 0; i--) {
           const n = state.nodes[i];
-          if (Math.hypot(wx - n.x, wy - n.y) <= 30) return n;
+          if (Math.hypot(wx - n.x, wy - n.y) <= 38) return n;
           const b = getNodeBoxBounds(n);
           if (wx >= b.left && wx <= b.right && wy >= b.top && wy <= b.bottom) return n;
         }
@@ -2403,6 +2641,8 @@
           const opacity = typeof node.bgOpacity === 'number' ? node.bgOpacity : 0.35;
           const gradOpacity = Math.max(0.18, 0.92 - opacity * 0.72);
           const hasBg = Boolean(node.bgImage);
+          const bgCrop = sanitizeCrop(node.bgCrop);
+          const bgTransform = `translate(${(bgCrop.x * 50).toFixed(2)}%, ${(bgCrop.y * 50).toFixed(2)}%) scale(${bgCrop.zoom.toFixed(3)})`;
 
           const tagsHtml = (node.tags || []).slice(0, 4).map(tag =>
             `<span class="px-2 py-0.5 rounded-md bg-indigoPanel/90 border border-white/20 text-[10px] font-semibold text-white">#${escapeHtml(tag)}</span>`
@@ -2437,7 +2677,7 @@
           return `
             <div data-card-id="${escapeAttr(node.id)}" class="dir-entity-card relative rounded-2xl overflow-hidden border border-white/25 hover:border-white bg-indigoPanel cursor-pointer transition shadow-lg flex flex-col justify-between self-start">
               <div class="relative flex flex-col justify-between min-h-[195px] bg-indigoCard overflow-hidden">
-                ${hasBg ? `<div class="absolute inset-0 bg-cover bg-center pointer-events-none" style="background-image: url('${escapeAttr(node.bgImage)}'); opacity: ${opacity};"></div>` : ''}
+                ${hasBg ? `<img src="${escapeAttr(node.bgImage)}" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" style="opacity: ${opacity}; transform-origin: center center; transform: ${bgTransform};" />` : ''}
                 <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(20, 23, 66, ${(gradOpacity * 0.55).toFixed(2)}) 0%, rgba(20, 23, 66, ${(gradOpacity * 0.92).toFixed(2)}) 72%, rgba(20, 23, 66, 1) 100%);"></div>
                 <div class="relative z-10 p-4 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
@@ -2447,6 +2687,7 @@
                         <span>${escapeHtml(getCategoryLabel(node.category))}</span>
                       </span>
                       ${node.category === 'person' ? `<span class="px-2 py-0.5 rounded-md ${isPlayer ? 'bg-[#3b2f0b] border-[#ffd166] text-[#ffd166]' : 'bg-indigoControl border-white/40 text-white'} border text-[10px] font-bold uppercase tracking-wider">${escapeHtml(isPlayer ? t('role.player') : t('role.npc'))}</span>` : ''}
+                      ${node.category === 'mission' ? `<span class="px-2 py-0.5 rounded-md ${node.missionStatus === 'completed' ? 'bg-[#00d285]/20 border-[#00d285] text-[#00d285]' : 'bg-[#ffb703]/20 border-[#ffb703] text-[#ffb703]'} border text-[10px] font-bold uppercase tracking-wider">${escapeHtml(t(node.missionStatus === 'completed' ? 'mission.completed' : 'mission.inProgress'))}</span>` : ''}
                     </div>
                     ${node.status ? `<span class="px-2 py-0.5 rounded-md bg-indigoPanel/95 border border-white/20 text-[10px] font-semibold text-white truncate max-w-[115px]">${escapeHtml(node.status)}</span>` : ''}
                   </div>
@@ -2541,20 +2782,31 @@
           headerRoleBadge.textContent = text;
           headerRoleBadge.classList.remove('hidden');
           viewRolePill.textContent = text;
-          viewRolePill.classList.remove('hidden');
+          viewRolePill.className = 'px-2 py-0.5 rounded-md bg-indigoControl/95 border border-white/45 text-[10px] font-bold uppercase tracking-wider text-white';
+        } else if (node.category === 'mission') {
+          const isDone = node.missionStatus === 'completed';
+          const text = t(isDone ? 'mission.completed' : 'mission.inProgress');
+          headerRoleBadge.textContent = text;
+          headerRoleBadge.classList.remove('hidden');
+          viewRolePill.textContent = text;
+          viewRolePill.className = isDone
+            ? 'px-2 py-0.5 rounded-md bg-[#00d285]/20 border border-[#00d285] text-[10px] font-bold uppercase tracking-wider text-[#00d285]'
+            : 'px-2 py-0.5 rounded-md bg-[#ffb703]/20 border border-[#ffb703] text-[10px] font-bold uppercase tracking-wider text-[#ffb703]';
         } else {
           headerRoleBadge.classList.add('hidden');
           viewRolePill.classList.add('hidden');
         }
 
         const imgLayer = document.getElementById('viewPreviewImgLayer');
+        const imgEl = document.getElementById('viewPreviewImgEl');
         const gradLayer = document.getElementById('viewPreviewGradLayer');
         if (node.bgImage) {
-          imgLayer.style.backgroundImage = `url('${node.bgImage.replace(/'/g, "\\'")}')`;
+          if (imgEl && imgEl.getAttribute('src') !== node.bgImage) imgEl.setAttribute('src', node.bgImage);
+          applyCropImgTransform(imgEl, node.bgCrop);
           imgLayer.style.opacity = String(opacity);
           gradLayer.style.opacity = String(Math.max(0.15, 0.95 - opacity * 0.78));
         } else {
-          imgLayer.style.backgroundImage = 'none';
+          if (imgEl) imgEl.removeAttribute('src');
           imgLayer.style.opacity = '0';
           gradLayer.style.opacity = '1';
         }
@@ -2626,10 +2878,35 @@
         });
       }
 
+      function applyCropImgTransform(imgEl, crop) {
+        if (!imgEl) return;
+        const c = sanitizeCrop(crop);
+        imgEl.style.transformOrigin = 'center center';
+        imgEl.style.transform = `translate(${(c.x * 50).toFixed(2)}%, ${(c.y * 50).toFixed(2)}%) scale(${c.zoom.toFixed(3)})`;
+      }
+
+      function updateInspectorMissionButtons(missionStatus) {
+        const isDone = missionStatus === 'completed';
+        const inBtn = document.getElementById('inspMissionInProgressBtn');
+        const doneBtn = document.getElementById('inspMissionCompletedBtn');
+        if (inBtn) {
+          inBtn.className = !isDone
+            ? 'py-1.5 rounded-lg text-xs font-bold indigo-control-active transition'
+            : 'py-1.5 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition';
+        }
+        if (doneBtn) {
+          doneBtn.className = isDone
+            ? 'py-1.5 rounded-lg text-xs font-bold bg-[#00d285]/20 border border-[#00d285] text-[#00d285] transition'
+            : 'py-1.5 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition';
+        }
+      }
+
       function updateInspectorPreviewCard(node) {
         const cat = CATEGORIES[node.category] || CATEGORIES.person;
         const isPlayer = node.category === 'person' && node.role === 'player';
         const opacity = typeof node.bgOpacity === 'number' ? node.bgOpacity : 0.35;
+        const bgCrop = sanitizeCrop(node.bgCrop);
+        const iconCrop = sanitizeCrop(node.iconCrop);
 
         document.getElementById('inspectorCatDot').style.backgroundColor = cat.color;
         document.getElementById('previewCatDot').style.backgroundColor = cat.color;
@@ -2646,23 +2923,50 @@
           const text = isPlayer ? t('role.playerBadge') : t('role.npc');
           headerRoleBadge.textContent = text; headerRoleBadge.classList.remove('hidden');
           previewRolePill.textContent = text; previewRolePill.classList.remove('hidden');
+        } else if (node.category === 'mission') {
+          const isDone = node.missionStatus === 'completed';
+          const text = t(isDone ? 'mission.completed' : 'mission.inProgress');
+          headerRoleBadge.textContent = text; headerRoleBadge.classList.remove('hidden');
+          previewRolePill.textContent = text; previewRolePill.classList.remove('hidden');
         } else {
           headerRoleBadge.classList.add('hidden'); previewRolePill.classList.add('hidden');
         }
 
         const imgLayer = document.getElementById('inspectorPreviewImgLayer');
+        const imgEl = document.getElementById('inspectorPreviewImgEl');
         const gradLayer = document.getElementById('inspectorPreviewGradLayer');
         const removeBtn = document.getElementById('btnRemoveCardPicture');
+        const framingWrap = document.getElementById('inspFramingControls');
         if (node.bgImage) {
-          imgLayer.style.backgroundImage = `url('${node.bgImage.replace(/'/g, "\\'")}')`;
+          if (imgEl && imgEl.getAttribute('src') !== node.bgImage) imgEl.setAttribute('src', node.bgImage);
+          applyCropImgTransform(imgEl, bgCrop);
           imgLayer.style.opacity = String(opacity);
           gradLayer.style.opacity = String(Math.max(0.15, 0.95 - opacity * 0.78));
           removeBtn.classList.remove('hidden');
+          if (framingWrap) framingWrap.classList.remove('hidden');
+
+          const cardPrevImg = document.getElementById('cardCropPreviewImg');
+          const iconPrevImg = document.getElementById('iconCropPreviewImg');
+          if (cardPrevImg && cardPrevImg.getAttribute('src') !== node.bgImage) cardPrevImg.setAttribute('src', node.bgImage);
+          if (iconPrevImg && iconPrevImg.getAttribute('src') !== node.bgImage) iconPrevImg.setAttribute('src', node.bgImage);
+          applyCropImgTransform(cardPrevImg, bgCrop);
+          applyCropImgTransform(iconPrevImg, iconCrop);
+          const cardZoomPct = Math.round(bgCrop.zoom * 100);
+          const iconZoomPct = Math.round(iconCrop.zoom * 100);
+          const cardSlider = document.getElementById('cardCropZoomSlider');
+          const iconSlider = document.getElementById('iconCropZoomSlider');
+          if (cardSlider) cardSlider.value = String(cardZoomPct);
+          if (iconSlider) iconSlider.value = String(iconZoomPct);
+          const cardLbl = document.getElementById('cardCropZoomLabel');
+          const iconLbl = document.getElementById('iconCropZoomLabel');
+          if (cardLbl) cardLbl.textContent = `${cardZoomPct}%`;
+          if (iconLbl) iconLbl.textContent = `${iconZoomPct}%`;
         } else {
-          imgLayer.style.backgroundImage = 'none';
+          if (imgEl) imgEl.removeAttribute('src');
           imgLayer.style.opacity = '0';
           gradLayer.style.opacity = '1';
           removeBtn.classList.add('hidden');
+          if (framingWrap) framingWrap.classList.add('hidden');
         }
         document.getElementById('cardBgOpacitySlider').value = String(Math.round(opacity * 100));
         document.getElementById('cardBgOpacityLabel').textContent = `${Math.round(opacity * 100)}%`;
@@ -2758,6 +3062,16 @@
           updateInspectorRoleButtons(node.role || 'npc');
         } else {
           roleSection.classList.add('hidden');
+        }
+
+        const missionSection = document.getElementById('inspMissionStateSection');
+        if (missionSection) {
+          if (node.category === 'mission') {
+            missionSection.classList.remove('hidden');
+            updateInspectorMissionButtons(node.missionStatus || 'in_progress');
+          } else {
+            missionSection.classList.add('hidden');
+          }
         }
 
         if (!preserveCardUrlRow) {
@@ -3028,17 +3342,22 @@
         function setActiveViewTab(mode) {
           const prevMode = state.viewMode;
           state.viewMode = mode;
+          const isMap = mode === 'map';
           btnWeb.className = mode === 'web' ? activeTabCls : idleTabCls;
           btnDir.className = mode === 'directory' ? activeTabCls : idleTabCls;
-          if (btnMap) btnMap.className = mode === 'map' ? activeTabCls : idleTabCls;
+          if (btnMap) btnMap.className = isMap ? activeTabCls : idleTabCls;
           webSec.classList.toggle('hidden', mode !== 'web');
           dirSec.classList.toggle('hidden', mode !== 'directory');
-          if (mapSec) mapSec.classList.toggle('hidden', mode !== 'map');
-          if (prevMode === 'map' && mode !== 'map' && window.D1_MAP) {
+          if (mapSec) mapSec.classList.toggle('hidden', !isMap);
+          document.getElementById('btnNewEntry')?.classList.toggle('hidden', isMap);
+          document.getElementById('btnLinkEntries')?.classList.toggle('hidden', isMap);
+          document.getElementById('secondaryFilterBar')?.classList.toggle('hidden', isMap);
+          if (isMap && state.linkMode) exitLinkMode();
+          if (prevMode === 'map' && !isMap && window.D1_MAP) {
             window.D1_MAP.deactivate();
           }
           if (mode === 'directory') renderDirectory();
-          if (mode === 'map' && window.D1_MAP) {
+          if (isMap && window.D1_MAP) {
             closeInspector();
             window.D1_MAP.activate();
           }
@@ -3116,6 +3435,29 @@
             requestRender();
           });
         });
+
+        let webZoomCollapsed = false;
+        function updateWebZoomDockUi() {
+          const btns = document.getElementById('webZoomButtons');
+          const toggle = document.getElementById('btnWebZoomToggle');
+          const chevron = document.getElementById('webZoomToggleChevron');
+          const label = document.getElementById('webZoomToggleLabel');
+          if (btns) btns.classList.toggle('hidden', webZoomCollapsed);
+          if (toggle) {
+            toggle.setAttribute('aria-expanded', String(!webZoomCollapsed));
+            toggle.setAttribute('title', t(webZoomCollapsed ? 'map.showZoom' : 'map.hideZoom'));
+          }
+          if (chevron) chevron.textContent = webZoomCollapsed ? '›' : '‹';
+          if (label) {
+            label.textContent = t('map.showZoom');
+            label.classList.toggle('hidden', !webZoomCollapsed);
+          }
+        }
+        document.getElementById('btnWebZoomToggle')?.addEventListener('click', () => {
+          webZoomCollapsed = !webZoomCollapsed;
+          updateWebZoomDockUi();
+        });
+        updateWebZoomDockUi();
 
         document.getElementById('btnZoomIn').addEventListener('click', () => zoomCameraBy(1.24));
         document.getElementById('btnZoomOut').addEventListener('click', () => zoomCameraBy(0.8));
@@ -3234,7 +3576,37 @@
           showToast(t('toast.relForged'));
         });
 
-        document.getElementById('btnExportJson').addEventListener('click', () => {
+        function updateBackupModalStats() {
+          const statsEl = document.getElementById('dataBackupStats');
+          if (!statsEl) return;
+          statsEl.textContent = t('backup.stats', {
+            entries: state.nodes.length,
+            links: state.edges.length,
+            towns: state.map && Array.isArray(state.map.towns) ? state.map.towns.length : 0,
+            pins: state.map && Array.isArray(state.map.pins) ? state.map.pins.length : 0
+          });
+        }
+
+        function closeDataBackupModal() {
+          document.getElementById('dataBackupModal')?.classList.add('hidden');
+        }
+
+        document.getElementById('btnDataBackup')?.addEventListener('click', () => {
+          updateBackupModalStats();
+          document.getElementById('dataBackupModal')?.classList.remove('hidden');
+        });
+        document.getElementById('btnCloseDataBackupModal')?.addEventListener('click', closeDataBackupModal);
+        document.getElementById('dataBackupModal')?.addEventListener('click', (e) => {
+          if (e.target && e.target.id === 'dataBackupModal') closeDataBackupModal();
+        });
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            const modal = document.getElementById('dataBackupModal');
+            if (modal && !modal.classList.contains('hidden')) closeDataBackupModal();
+          }
+        });
+
+        document.getElementById('btnModalExportJson')?.addEventListener('click', () => {
           const dataStr = JSON.stringify(buildSerializablePayload(), null, 2);
           const url = URL.createObjectURL(new Blob([dataStr], { type: 'application/json' }));
           const a = document.createElement('a');
@@ -3242,10 +3614,14 @@
           a.download = `D壹-${ROOM_CODE || 'campaign'}-${new Date().toISOString().slice(0, 10)}.json`;
           document.body.appendChild(a); a.click(); document.body.removeChild(a);
           URL.revokeObjectURL(url);
+          closeDataBackupModal();
           showToast(t('toast.exported'));
         });
 
-        document.getElementById('btnImportJson').addEventListener('click', () => document.getElementById('importJsonInput').click());
+        document.getElementById('btnModalImportJson')?.addEventListener('click', () => {
+          closeDataBackupModal();
+          document.getElementById('importJsonInput').click();
+        });
         document.getElementById('importJsonInput').addEventListener('change', (e) => {
           const file = e.target.files && e.target.files[0];
           if (!file) return;
@@ -3332,12 +3708,35 @@
           if (!node) return;
           node.category = e.target.value;
           if (node.category === 'person' && !node.role) node.role = 'npc';
+          if (node.category === 'mission' && !node.missionStatus) node.missionStatus = 'in_progress';
           document.getElementById('inspPersonRoleSection').classList.toggle('hidden', node.category !== 'person');
           if (node.category === 'person') updateInspectorRoleButtons(node.role);
+          document.getElementById('inspMissionStateSection')?.classList.toggle('hidden', node.category !== 'mission');
+          if (node.category === 'mission') updateInspectorMissionButtons(node.missionStatus || 'in_progress');
           computeNodeMetrics(node);
           touchNode(node);
           updateInspectorPreviewCard(node);
           wakeSimulation();
+          saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+        });
+
+        document.getElementById('inspMissionInProgressBtn')?.addEventListener('click', () => {
+          const node = state.nodes.find(n => n.id === state.selectedNodeId);
+          if (!node || node.category !== 'mission' || node.missionStatus === 'in_progress') return;
+          node.missionStatus = 'in_progress';
+          touchNode(node);
+          updateInspectorMissionButtons('in_progress');
+          updateInspectorPreviewCard(node);
+          saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+        });
+
+        document.getElementById('inspMissionCompletedBtn')?.addEventListener('click', () => {
+          const node = state.nodes.find(n => n.id === state.selectedNodeId);
+          if (!node || node.category !== 'mission' || node.missionStatus === 'completed') return;
+          node.missionStatus = 'completed';
+          touchNode(node);
+          updateInspectorMissionButtons('completed');
+          updateInspectorPreviewCard(node);
           saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
         });
 
@@ -3400,8 +3799,11 @@
           if (!file || !node) return;
           try {
             node.bgImage = await compressUploadedImage(file, 720, 0.78);
+            node.bgCrop = { x: 0, y: 0, zoom: 1 };
+            node.iconCrop = { x: 0, y: 0, zoom: 1 };
             touchNode(node);
             updateInspectorPreviewCard(node);
+            requestRender();
             saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
             showToast(t('toast.bgUpdated'));
           } catch (_) { showToast(t('toast.imgLoadError')); }
@@ -3412,9 +3814,16 @@
         document.getElementById('btnApplyCardUrl').addEventListener('click', () => {
           const node = state.nodes.find(n => n.id === state.selectedNodeId);
           if (!node) return;
-          node.bgImage = document.getElementById('cardBgUrlInput').value.trim();
+          const nextUrl = document.getElementById('cardBgUrlInput').value.trim();
+          const changed = nextUrl !== node.bgImage;
+          node.bgImage = nextUrl;
+          if (changed) {
+            node.bgCrop = { x: 0, y: 0, zoom: 1 };
+            node.iconCrop = { x: 0, y: 0, zoom: 1 };
+          }
           touchNode(node);
           updateInspectorPreviewCard(node);
+          requestRender();
           saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
           showToast(node.bgImage ? t('toast.bgApplied') : t('toast.bgCleared'));
         });
@@ -3422,9 +3831,12 @@
           const node = state.nodes.find(n => n.id === state.selectedNodeId);
           if (!node) return;
           node.bgImage = '';
+          node.bgCrop = { x: 0, y: 0, zoom: 1 };
+          node.iconCrop = { x: 0, y: 0, zoom: 1 };
           document.getElementById('cardBgUrlInput').value = '';
           touchNode(node);
           updateInspectorPreviewCard(node);
+          requestRender();
           saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
           showToast(t('toast.bgRemoved'));
         });
@@ -3436,6 +3848,89 @@
           updateInspectorPreviewCard(node);
           saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
         });
+
+        function bindCropControl(boxId, sliderId, resetBtnId, cropKey) {
+          const box = document.getElementById(boxId);
+          const slider = document.getElementById(sliderId);
+          const resetBtn = document.getElementById(resetBtnId);
+          if (box) {
+            let drag = null;
+            box.addEventListener('pointerdown', (e) => {
+              const node = state.nodes.find(n => n.id === state.selectedNodeId);
+              if (!node || !node.bgImage) return;
+              const cur = sanitizeCrop(node[cropKey]);
+              const rect = box.getBoundingClientRect();
+              drag = {
+                pointerId: e.pointerId,
+                startClientX: e.clientX,
+                startClientY: e.clientY,
+                startX: cur.x,
+                startY: cur.y,
+                zoom: cur.zoom,
+                w: Math.max(1, rect.width),
+                h: Math.max(1, rect.height)
+              };
+              box.setPointerCapture(e.pointerId);
+              box.style.cursor = 'grabbing';
+              e.preventDefault();
+            });
+            box.addEventListener('pointermove', (e) => {
+              if (!drag || e.pointerId !== drag.pointerId) return;
+              const node = state.nodes.find(n => n.id === state.selectedNodeId);
+              if (!node) return;
+              const dx = e.clientX - drag.startClientX;
+              const dy = e.clientY - drag.startClientY;
+              node[cropKey] = sanitizeCrop({
+                x: drag.startX + (dx / drag.w) * 2,
+                y: drag.startY + (dy / drag.h) * 2,
+                zoom: drag.zoom
+              });
+              touchNode(node);
+              updateInspectorPreviewCard(node);
+              requestRender();
+              if (window.D1_MAP) window.D1_MAP.requestRender?.();
+            });
+            const endDrag = (e) => {
+              if (!drag || e.pointerId !== drag.pointerId) return;
+              drag = null;
+              box.style.cursor = 'grab';
+              saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
+            };
+            box.addEventListener('pointerup', endDrag);
+            box.addEventListener('pointercancel', endDrag);
+          }
+          if (slider) {
+            slider.addEventListener('input', (e) => {
+              const node = state.nodes.find(n => n.id === state.selectedNodeId);
+              if (!node) return;
+              const cur = sanitizeCrop(node[cropKey]);
+              node[cropKey] = sanitizeCrop({
+                x: cur.x,
+                y: cur.y,
+                zoom: (Number(e.target.value) || 100) / 100
+              });
+              touchNode(node);
+              updateInspectorPreviewCard(node);
+              requestRender();
+              if (window.D1_MAP) window.D1_MAP.requestRender?.();
+              saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
+            });
+          }
+          if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+              const node = state.nodes.find(n => n.id === state.selectedNodeId);
+              if (!node) return;
+              node[cropKey] = { x: 0, y: 0, zoom: 1 };
+              touchNode(node);
+              updateInspectorPreviewCard(node);
+              requestRender();
+              if (window.D1_MAP) window.D1_MAP.requestRender?.();
+              saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+            });
+          }
+        }
+        bindCropControl('cardCropBox', 'cardCropZoomSlider', 'btnResetCardCrop', 'bgCrop');
+        bindCropControl('iconCropBox', 'iconCropZoomSlider', 'btnResetIconCrop', 'iconCrop');
 
         let quickMode = 'existing';
         const tabExisting = document.getElementById('tabQuickExisting'), tabNew = document.getElementById('tabQuickNew');
@@ -3731,6 +4226,8 @@
           if (state.linkMode) updateLinkModeBannerText();
           state.nodes.forEach(n => computeNodeMetrics(n));
           updateResponsiveFilterBar();
+          if (typeof updateWebZoomDockUi === 'function') updateWebZoomDockUi();
+          if (typeof updateBackupModalStats === 'function') updateBackupModalStats();
           if (state.viewMode === 'directory') renderDirectory();
           if (window.D1_MAP) window.D1_MAP.onLangChange();
           if (state.selectedNodeId) {
@@ -3799,6 +4296,41 @@
             saveToStorage,
             recordDeleted,
             nodeMatchesFilters,
+            mapNodeMatchesSearch: (node) => {
+              const q = state.searchQuery.trim().toLowerCase();
+              if (!q) return true;
+              return [node.name, node.status, node.notes, node.category, node.role || '', (node.tags || []).join(' ')].join(' ').toLowerCase().includes(q);
+            },
+            createPlaceNode: (rawName) => {
+              const cleanName = String(rawName || '').trim().slice(0, MAX_NAME_LENGTH);
+              if (!cleanName) return null;
+              const rect = canvas.getBoundingClientRect();
+              const cw = rect.width > 10 ? rect.width : 800;
+              const ch = rect.height > 10 ? rect.height : 600;
+              const created = sanitizeNode({
+                name: cleanName,
+                category: 'place',
+                x: (cw * 0.5 - state.camera.x) / state.camera.scale + (Math.random() - 0.5) * 110,
+                y: (ch * 0.5 - state.camera.y) / state.camera.scale + (Math.random() - 0.5) * 110,
+                updatedAt: Date.now()
+              });
+              state.nodes.push(created);
+              wakeSimulation();
+              saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+              return created;
+            },
+            toggleMissionStatus: (nodeId, nextStatus) => {
+              const node = state.nodes.find(n => n.id === nodeId);
+              if (!node || node.category !== 'mission') return null;
+              node.missionStatus = nextStatus === 'completed' ? 'completed' : 'in_progress';
+              touchNode(node);
+              if (state.selectedNodeId === node.id) {
+                if (state.inspectorEditMode) updateInspectorMissionButtons(node.missionStatus);
+                else updateNodeReadOnlyView(node);
+              }
+              saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+              return node.missionStatus;
+            },
             getCategoryColor: (cat) => (CATEGORIES[cat] || CATEGORIES.person).color,
             getCategoryLabel,
             getCategorySingular,
@@ -3806,7 +4338,7 @@
             t,
             showToast,
             showConfirmDialog,
-            openFullInspector: (nodeId) => openNodeInspector(nodeId, { editMode: false }),
+            openFullInspector: (nodeId, editMode = false) => openNodeInspector(nodeId, { editMode: Boolean(editMode) }),
             focusNodeInWeb: (nodeId) => { if (window.__d1FocusNodeInWeb) window.__d1FocusNodeInWeb(nodeId); },
             openNewEntryAtMapTarget: (target) => { if (window.__d1OpenNewEntryAtMapTarget) window.__d1OpenNewEntryAtMapTarget(target); },
             drawCategoryIcon: drawWhiteCategoryIcon,
