@@ -964,6 +964,9 @@
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        if (res.status === 507 || errData.storageLimitReached) {
+          throw new Error(bridge.t('map.storageCapError'));
+        }
         throw new Error(errData.error || ('HTTP ' + res.status));
       }
 

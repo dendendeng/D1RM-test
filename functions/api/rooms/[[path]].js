@@ -3,7 +3,46 @@
 const ROOM_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ALLOWED_MAP_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_MAP_ASSET_BYTES = 15 * 1024 * 1024;
+const DEFAULT_MAX_BUCKET_MB = 8000; // 8 GB safety buffer under R2's 10 GB-month free tier
+const MAX_BUCKET_LIST_PAGES = 20;
 const ASSET_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
+
+function resolveMaxBucketBytes(env) {
+  const rawMb = env && env.MAX_BUCKET_MB !== undefined && env.MAX_BUCKET_MB !== ''
+    ? Number(env.MAX_BUCKET_MB)
+    : DEFAULT_MAX_BUCKET_MB;
+  const mb = Number.isFinite(rawMb) && rawMb > 0 ? rawMb : DEFAULT_MAX_BUCKET_MB;
+  return Math.floor(mb * 1000 * 1000);
+}
+
+async function checkBucketCapacity(bucket, incomingBytes, maxBucketBytes) {
+  let usedBytes = 0;
+  let cursor = undefined;
+  let pages = 0;
+
+  while (pages < MAX_BUCKET_LIST_PAGES) {
+    const listed = await bucket.list({ cursor, limit: 1000 });
+    const objects = Array.isArray(listed.objects) ? listed.objects : [];
+    for (const obj of objects) {
+      usedBytes += Number(obj.size) || 0;
+      if (usedBytes + incomingBytes > maxBucketBytes) {
+        return { allowed: false, usedBytes, limitBytes: maxBucketBytes };
+      }
+    }
+    pages += 1;
+    if (!listed.truncated || !listed.cursor) {
+      return {
+        allowed: usedBytes + incomingBytes <= maxBucketBytes,
+        usedBytes,
+        limitBytes: maxBucketBytes
+      };
+    }
+    cursor = listed.cursor;
+  }
+
+  // Fail closed if the bucket exceeds MAX_BUCKET_LIST_PAGES objects
+  return { allowed: false, usedBytes, limitBytes: maxBucketBytes };
+}
 
 function generateRoomCode(length = 6) {
   let code = '';
@@ -366,6 +405,17 @@ export async function onRequest(context) {
     }
     if (!bodyResult.bytes || bodyResult.bytes.byteLength === 0) {
       return jsonResponse({ error: 'Empty image payload.' }, 400);
+    }
+
+    const maxBucketBytes = resolveMaxBucketBytes(env);
+    const capacity = await checkBucketCapacity(env.MAPS_BUCKET, bodyResult.bytes.byteLength, maxBucketBytes);
+    if (!capacity.allowed) {
+      return jsonResponse({
+        error: 'Cloud map storage limit reached. Use an external Image URL or delete unused maps.',
+        storageLimitReached: true,
+        usedBytes: capacity.usedBytes,
+        limitBytes: capacity.limitBytes
+      }, 507);
     }
 
     const newAssetId = crypto.randomUUID().replace(/-/g, '');
