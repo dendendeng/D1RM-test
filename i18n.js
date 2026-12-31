@@ -405,7 +405,14 @@
       'map.townMapBadge': 'Town Map',
       'map.townNoPlaceHint': 'Assign a Place in Edit Maps mode to show full town lore and links here.',
       'map.backToLayerSettings': '← Layer Settings',
-      'map.placeOnMapBtn': '+ Place on Map'
+      'map.placeOnMapBtn': '+ Place on Map',
+      'map.cropEdges': 'Crop Edges',
+      'map.cropReset': 'Reset',
+      'map.cropTop': 'Top',
+      'map.cropBottom': 'Bottom',
+      'map.cropLeft': 'Left',
+      'map.cropRight': 'Right',
+      'map.cropHint': 'Trim unwanted outer margins before feathering'
     },
 
     'zh-Hant': {
@@ -808,7 +815,14 @@
       'map.townMapBadge': '城鎮地圖',
       'map.townNoPlaceHint': '在「編輯地圖」模式中指派一個地點條目，即可在此檢視城鎮背景與關聯。',
       'map.backToLayerSettings': '← 圖層設定',
-      'map.placeOnMapBtn': '+ 放置到地圖'
+      'map.placeOnMapBtn': '+ 放置到地圖',
+      'map.cropEdges': '裁切邊緣',
+      'map.cropReset': '重設',
+      'map.cropTop': '上方',
+      'map.cropBottom': '下方',
+      'map.cropLeft': '左側',
+      'map.cropRight': '右側',
+      'map.cropHint': '先裁切外圍邊框，再套用邊緣羽化'
     }
   };
 

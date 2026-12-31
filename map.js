@@ -9,6 +9,8 @@
   const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
   const MAX_FEATHER_BAKE_DIM = 2048;
   const MAX_EDGE_FEATHER = 0.80;
+  const MAX_EDGE_CROP_SIDE = 0.45;
+  const MAX_EDGE_CROP_AXIS_SUM = 0.85;
   const IDB_NAME = 'dnd_yi_map_assets_v1';
   const IDB_STORE = 'assets';
   const DEBOUNCE_EDIT_MS = 1500;
@@ -39,6 +41,77 @@
       y: Math.round(y * 1000) / 1000,
       zoom: Math.round(zoom * 1000) / 1000
     };
+  }
+
+  function sanitizeEdgeCrop(raw) {
+    const num = val => (Number.isFinite(Number(val)) ? Number(val) : 0);
+    let top = clamp(num(raw && raw.top), 0, MAX_EDGE_CROP_SIDE);
+    let bottom = clamp(num(raw && raw.bottom), 0, MAX_EDGE_CROP_SIDE);
+    let left = clamp(num(raw && raw.left), 0, MAX_EDGE_CROP_SIDE);
+    let right = clamp(num(raw && raw.right), 0, MAX_EDGE_CROP_SIDE);
+    if (top + bottom > MAX_EDGE_CROP_AXIS_SUM) {
+      const s = MAX_EDGE_CROP_AXIS_SUM / (top + bottom);
+      top *= s;
+      bottom *= s;
+    }
+    if (left + right > MAX_EDGE_CROP_AXIS_SUM) {
+      const s = MAX_EDGE_CROP_AXIS_SUM / (left + right);
+      left *= s;
+      right *= s;
+    }
+    top = Math.round(top * 1000) / 1000;
+    bottom = Math.round(bottom * 1000) / 1000;
+    left = Math.round(left * 1000) / 1000;
+    right = Math.round(right * 1000) / 1000;
+    if (top + bottom > MAX_EDGE_CROP_AXIS_SUM) {
+      const excess = Math.round((top + bottom - MAX_EDGE_CROP_AXIS_SUM) * 1000) / 1000;
+      if (top >= bottom) top = Math.max(0, Math.round((top - excess) * 1000) / 1000);
+      else bottom = Math.max(0, Math.round((bottom - excess) * 1000) / 1000);
+    }
+    if (left + right > MAX_EDGE_CROP_AXIS_SUM) {
+      const excess = Math.round((left + right - MAX_EDGE_CROP_AXIS_SUM) * 1000) / 1000;
+      if (left >= right) left = Math.max(0, Math.round((left - excess) * 1000) / 1000);
+      else right = Math.max(0, Math.round((right - excess) * 1000) / 1000);
+    }
+    return { top, right, bottom, left };
+  }
+
+  function isDefaultEdgeCrop(ec) {
+    if (!ec) return true;
+    return !(ec.top > 0 || ec.right > 0 || ec.bottom > 0 || ec.left > 0);
+  }
+
+  function applyTownEdgeCrop(town, nextCropRaw) {
+    if (!town) return;
+    const oldCrop = sanitizeEdgeCrop(town.edgeCrop);
+    const nextCrop = sanitizeEdgeCrop(nextCropRaw);
+    const pins = getMapState().pins || [];
+    const pinSnapshots = [];
+    for (const p of pins) {
+      if (p.layerId === town.id) {
+        pinSnapshots.push({ pin: p, wpos: pinToWorld(p) });
+      }
+    }
+    const wd = getWorldDims();
+    const fullW = town.width / Math.max(0.15, 1 - oldCrop.left - oldCrop.right);
+    const fullH = town.height / Math.max(0.15, 1 - oldCrop.top - oldCrop.bottom);
+    town.width = clamp(fullW * (1 - nextCrop.left - nextCrop.right), 0.015, 2.0);
+    town.height = clamp(fullH * (1 - nextCrop.top - nextCrop.bottom), 0.015, 2.0);
+    const dlx = (((nextCrop.left - nextCrop.right) - (oldCrop.left - oldCrop.right)) * 0.5) * fullW * wd.w;
+    const dly = (((nextCrop.top - nextCrop.bottom) - (oldCrop.top - oldCrop.bottom)) * 0.5) * fullH * wd.w;
+    const rad = ((town.rotation || 0) * Math.PI) / 180;
+    const dxWorld = dlx * Math.cos(rad) - dly * Math.sin(rad);
+    const dyWorld = dlx * Math.sin(rad) + dly * Math.cos(rad);
+    town.x = clamp(town.x + dxWorld / wd.w, -0.5, 1.5);
+    town.y = clamp(town.y + dyWorld / wd.h, -0.5, 1.5);
+    town.edgeCrop = nextCrop;
+    town.updatedAt = Date.now();
+    for (const snap of pinSnapshots) {
+      const loc = worldToTownLocal(snap.wpos.x, snap.wpos.y, town);
+      snap.pin.u = clamp01(loc.u);
+      snap.pin.v = clamp01(loc.v);
+      snap.pin.updatedAt = Date.now();
+    }
   }
 
   function makeId(prefix) {
@@ -131,6 +204,7 @@
       rotation: Number.isFinite(Number(raw.rotation)) ? Number(raw.rotation) : 0,
       editOpacity: clamp(Number.isFinite(Number(raw.editOpacity)) ? Number(raw.editOpacity) : 0.85, 0.2, 1),
       edgeFeather: clamp(Number.isFinite(Number(raw.edgeFeather)) ? Number(raw.edgeFeather) : 0.18, 0, MAX_EDGE_FEATHER),
+      edgeCrop: sanitizeEdgeCrop(raw.edgeCrop),
       revealThreshold: clamp(Number.isFinite(Number(raw.revealThreshold)) ? Number(raw.revealThreshold) : 0, 0, 600),
       zIndex: Number.isFinite(Number(raw.zIndex)) ? Math.round(Number(raw.zIndex)) : 0,
       updatedAt: Number(raw.updatedAt) || 1
@@ -182,26 +256,38 @@
         height: safe.world.height || DEFAULT_WORLD_H,
         updatedAt: safe.world.updatedAt || 0
       },
-      towns: (safe.towns || []).map(t => ({
-        id: t.id,
-        name: t.name,
-        linkedPlaceNodeId: t.linkedPlaceNodeId || '',
-        assetType: t.assetType,
-        assetId: t.assetId || '',
-        url: t.url || '',
-        imgWidth: t.imgWidth,
-        imgHeight: t.imgHeight,
-        x: Math.round(t.x * 10000) / 10000,
-        y: Math.round(t.y * 10000) / 10000,
-        width: Math.round(t.width * 10000) / 10000,
-        height: Math.round(t.height * 10000) / 10000,
-        rotation: Math.round((t.rotation || 0) * 10) / 10,
-        editOpacity: Math.round(t.editOpacity * 100) / 100,
-        edgeFeather: Math.round(t.edgeFeather * 1000) / 1000,
-        revealThreshold: Math.round(t.revealThreshold || 0),
-        zIndex: Math.round(t.zIndex || 0),
-        updatedAt: t.updatedAt || 1
-      })),
+      towns: (safe.towns || []).map(t => {
+        const ec = sanitizeEdgeCrop(t.edgeCrop);
+        const townOut = {
+          id: t.id,
+          name: t.name,
+          linkedPlaceNodeId: t.linkedPlaceNodeId || '',
+          assetType: t.assetType,
+          assetId: t.assetId || '',
+          url: t.url || '',
+          imgWidth: t.imgWidth,
+          imgHeight: t.imgHeight,
+          x: Math.round(t.x * 10000) / 10000,
+          y: Math.round(t.y * 10000) / 10000,
+          width: Math.round(t.width * 10000) / 10000,
+          height: Math.round(t.height * 10000) / 10000,
+          rotation: Math.round((t.rotation || 0) * 10) / 10,
+          editOpacity: Math.round(t.editOpacity * 100) / 100,
+          edgeFeather: Math.round(t.edgeFeather * 1000) / 1000,
+          revealThreshold: Math.round(t.revealThreshold || 0),
+          zIndex: Math.round(t.zIndex || 0),
+          updatedAt: t.updatedAt || 1
+        };
+        if (!isDefaultEdgeCrop(ec)) {
+          townOut.edgeCrop = {
+            top: Math.round(ec.top * 1000) / 1000,
+            right: Math.round(ec.right * 1000) / 1000,
+            bottom: Math.round(ec.bottom * 1000) / 1000,
+            left: Math.round(ec.left * 1000) / 1000
+          };
+        }
+        return townOut;
+      }),
       pins: (safe.pins || []).map(p => ({
         id: p.id,
         nodeId: p.nodeId,
@@ -664,7 +750,7 @@
     }
   }
 
-  function animateCameraTo(targetX, targetY, targetScale, durationMs = 360) {
+  function animateCameraTo(targetX, targetY, targetScale, durationMs = 360, easingMode = 'cubicOut') {
     if (prefersReducedMotion() || durationMs <= 0) {
       ui.camera.x = targetX;
       ui.camera.y = targetY;
@@ -673,9 +759,21 @@
       requestRender();
       return;
     }
+    const rect = canvas ? canvas.getBoundingClientRect() : { width: 1000, height: 600 };
+    const viewW = Math.max(1, rect.width || 1000);
+    const viewH = Math.max(1, rect.height || 600);
+    const fromScaleSafe = Math.max(0.0001, ui.camera.scale);
+    const toScaleSafe = Math.max(0.0001, targetScale);
     ui.cameraAnim = {
       startTime: performance.now(),
       durationMs,
+      easing: easingMode,
+      viewW,
+      viewH,
+      startWX: (viewW * 0.5 - ui.camera.x) / fromScaleSafe,
+      startWY: (viewH * 0.5 - ui.camera.y) / fromScaleSafe,
+      endWX: (viewW * 0.5 - targetX) / toScaleSafe,
+      endWY: (viewH * 0.5 - targetY) / toScaleSafe,
       fromX: ui.camera.x,
       fromY: ui.camera.y,
       fromScale: ui.camera.scale,
@@ -690,10 +788,23 @@
     if (!ui.cameraAnim) return;
     const a = ui.cameraAnim;
     const p = clamp((now - a.startTime) / a.durationMs, 0, 1);
-    const ease = 1 - Math.pow(1 - p, 3);
-    ui.camera.x = a.fromX + (a.toX - a.fromX) * ease;
-    ui.camera.y = a.fromY + (a.toY - a.fromY) * ease;
-    ui.camera.scale = a.fromScale + (a.toScale - a.fromScale) * ease;
+    if (a.easing === 'inOutCloud') {
+      const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      const panEase = 1 - Math.pow(1 - p, 2.4);
+      const fromS = Math.max(0.0001, a.fromScale);
+      const toS = Math.max(0.0001, a.toScale);
+      const curScale = fromS * Math.pow(toS / fromS, ease);
+      const curWX = a.startWX + (a.endWX - a.startWX) * panEase;
+      const curWY = a.startWY + (a.endWY - a.startWY) * panEase;
+      ui.camera.scale = curScale;
+      ui.camera.x = a.viewW * 0.5 - curWX * curScale;
+      ui.camera.y = a.viewH * 0.5 - curWY * curScale;
+    } else {
+      const ease = 1 - Math.pow(1 - p, 3);
+      ui.camera.x = a.fromX + (a.toX - a.fromX) * ease;
+      ui.camera.y = a.fromY + (a.toY - a.fromY) * ease;
+      ui.camera.scale = a.fromScale + (a.toScale - a.fromScale) * ease;
+    }
     if (p >= 1) ui.cameraAnim = null;
   }
 
@@ -704,7 +815,7 @@
     ui.lastJumpedTownId = null;
     const wd = getWorldDims();
     const { minScale, maxScale } = getDynamicZoomBounds();
-    const scale = clamp(Math.min(rect.width / wd.w, rect.height / wd.h) * 0.92, minScale, maxScale);
+    const scale = clamp(Math.min(rect.width / wd.w, rect.height / wd.h) * 0.88, minScale, maxScale);
     const tx = (rect.width - wd.w * scale) * 0.5;
     const ty = (rect.height - wd.h * scale) * 0.5;
     ui.hasFittedOnce = true;
@@ -726,7 +837,8 @@
     const targetScale = clamp(Math.min(rect.width / bw, rect.height / bh) * 0.78, minScale, maxScale);
     const tx = rect.width * 0.5 - r.cx * targetScale;
     const ty = rect.height * 0.5 - r.cy * targetScale;
-    animateCameraTo(tx, ty, targetScale, 420);
+    const isCloudDescent = ui.mode === 'play' && (targetScale > ui.camera.scale * 1.15 || getTownReveal(town) < 0.7);
+    animateCameraTo(tx, ty, targetScale, isCloudDescent ? 1350 : 460, isCloudDescent ? 'inOutCloud' : 'cubicOut');
     renderTownSwitcher();
   }
 
@@ -889,66 +1001,77 @@
   }
 
   function getFeatheredTownCanvas(town, img) {
+    const ec = sanitizeEdgeCrop(town.edgeCrop);
+    const hasCrop = !isDefaultEdgeCrop(ec);
     const feather = clamp(town.edgeFeather || 0, 0, MAX_EDGE_FEATHER);
-    if (feather <= 0.005) return img;
-    const key = `${town.id}|${img.src}|${feather.toFixed(3)}`;
+    if (!hasCrop && feather <= 0.005) return img;
+    const key = `${town.id}|${img.src}|${ec.top.toFixed(3)},${ec.right.toFixed(3)},${ec.bottom.toFixed(3)},${ec.left.toFixed(3)}|${feather.toFixed(3)}`;
     if (featherCache.has(key)) return featherCache.get(key);
 
     const srcW = img.naturalWidth || img.width || 1;
     const srcH = img.naturalHeight || img.height || 1;
-    const scale = Math.min(1, MAX_FEATHER_BAKE_DIM / Math.max(srcW, srcH));
-    const cw = Math.max(2, Math.round(srcW * scale));
-    const ch = Math.max(2, Math.round(srcH * scale));
-    const edgeX = Math.max(2, feather * (cw * 0.5));
-    const edgeY = Math.max(2, feather * (ch * 0.5));
+    const sx = Math.round(ec.left * srcW);
+    const sy = Math.round(ec.top * srcH);
+    const sw = Math.max(2, Math.round(srcW * (1 - ec.left - ec.right)));
+    const sh = Math.max(2, Math.round(srcH * (1 - ec.top - ec.bottom)));
+    const scale = Math.min(1, MAX_FEATHER_BAKE_DIM / Math.max(sw, sh));
+    const cw = Math.max(2, Math.round(sw * scale));
+    const ch = Math.max(2, Math.round(sh * scale));
 
     const off = document.createElement('canvas');
     off.width = cw;
     off.height = ch;
     const octx = off.getContext('2d');
-    octx.drawImage(img, 0, 0, cw, ch);
-    octx.globalCompositeOperation = 'destination-in';
+    // 1. Crop source edges first
+    octx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
 
-    const addEasedIn = (grad) => {
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.25, 'rgba(0,0,0,0.22)');
-      grad.addColorStop(0.55, 'rgba(0,0,0,0.68)');
-      grad.addColorStop(0.82, 'rgba(0,0,0,0.94)');
-      grad.addColorStop(1, 'rgba(0,0,0,1)');
-    };
-    const addEasedOut = (grad) => {
-      grad.addColorStop(0, 'rgba(0,0,0,1)');
-      grad.addColorStop(0.18, 'rgba(0,0,0,0.94)');
-      grad.addColorStop(0.45, 'rgba(0,0,0,0.68)');
-      grad.addColorStop(0.75, 'rgba(0,0,0,0.22)');
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-    };
+    // 2. Apply smooth per-axis edge feathering to the cropped result
+    if (feather > 0.005) {
+      const edgeX = Math.max(2, feather * (cw * 0.5));
+      const edgeY = Math.max(2, feather * (ch * 0.5));
+      octx.globalCompositeOperation = 'destination-in';
 
-    // Left edge
-    let g = octx.createLinearGradient(0, 0, edgeX, 0);
-    addEasedIn(g);
-    octx.fillStyle = g;
-    octx.fillRect(0, 0, cw, ch);
+      const addEasedIn = (grad) => {
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.25, 'rgba(0,0,0,0.22)');
+        grad.addColorStop(0.55, 'rgba(0,0,0,0.68)');
+        grad.addColorStop(0.82, 'rgba(0,0,0,0.94)');
+        grad.addColorStop(1, 'rgba(0,0,0,1)');
+      };
+      const addEasedOut = (grad) => {
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(0.18, 'rgba(0,0,0,0.94)');
+        grad.addColorStop(0.45, 'rgba(0,0,0,0.68)');
+        grad.addColorStop(0.75, 'rgba(0,0,0,0.22)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+      };
 
-    // Right edge
-    g = octx.createLinearGradient(cw - edgeX, 0, cw, 0);
-    addEasedOut(g);
-    octx.fillStyle = g;
-    octx.fillRect(0, 0, cw, ch);
+      // Left edge
+      let g = octx.createLinearGradient(0, 0, edgeX, 0);
+      addEasedIn(g);
+      octx.fillStyle = g;
+      octx.fillRect(0, 0, cw, ch);
 
-    // Top edge
-    g = octx.createLinearGradient(0, 0, 0, edgeY);
-    addEasedIn(g);
-    octx.fillStyle = g;
-    octx.fillRect(0, 0, cw, ch);
+      // Right edge
+      g = octx.createLinearGradient(cw - edgeX, 0, cw, 0);
+      addEasedOut(g);
+      octx.fillStyle = g;
+      octx.fillRect(0, 0, cw, ch);
 
-    // Bottom edge
-    g = octx.createLinearGradient(0, ch - edgeY, 0, ch);
-    addEasedOut(g);
-    octx.fillStyle = g;
-    octx.fillRect(0, 0, cw, ch);
+      // Top edge
+      g = octx.createLinearGradient(0, 0, 0, edgeY);
+      addEasedIn(g);
+      octx.fillStyle = g;
+      octx.fillRect(0, 0, cw, ch);
 
-    octx.globalCompositeOperation = 'source-over';
+      // Bottom edge
+      g = octx.createLinearGradient(0, ch - edgeY, 0, ch);
+      addEasedOut(g);
+      octx.fillStyle = g;
+      octx.fillRect(0, 0, cw, ch);
+
+      octx.globalCompositeOperation = 'source-over';
+    }
 
     // Prune stale entries for this town
     for (const k of featherCache.keys()) {
@@ -1463,6 +1586,110 @@
     c.restore();
   }
 
+  function drawWorldBorderMist(c, wd, cam, rect, maxTownReveal) {
+    const worldMistVis = 1 - smoothstep(0.15, 0.72, maxTownReveal || 0);
+    if (worldMistVis <= 0.01) return;
+    const modeMult = ui.mode === 'edit' ? 0.42 : 1.0;
+    const alphaScale = worldMistVis * modeMult;
+    if (alphaScale <= 0.01) return;
+
+    const outSpan = Math.max(wd.w, wd.h) * 0.34;
+    const inSpan = Math.min(wd.w, wd.h) * 0.055;
+
+    c.save();
+    c.translate(cam.x, cam.y);
+    c.scale(cam.scale, cam.scale);
+
+    // 1. Outer twilight mist halo fading outward seamlessly from all 4 borders & corners
+    const addBandStops = (g) => {
+      g.addColorStop(0, `rgba(154, 172, 232, ${(0.28 * alphaScale).toFixed(3)})`);
+      g.addColorStop(0.32, `rgba(74, 88, 154, ${(0.16 * alphaScale).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(11, 13, 43, 0)');
+    };
+    const fillBand = (g, x, y, w, h) => {
+      addBandStops(g);
+      c.fillStyle = g;
+      c.fillRect(x, y, w, h);
+    };
+    fillBand(c.createLinearGradient(0, 0, 0, -outSpan), 0, -outSpan, wd.w, outSpan);
+    fillBand(c.createLinearGradient(0, wd.h, 0, wd.h + outSpan), 0, wd.h, wd.w, outSpan);
+    fillBand(c.createLinearGradient(0, 0, -outSpan, 0), -outSpan, 0, outSpan, wd.h);
+    fillBand(c.createLinearGradient(wd.w, 0, wd.w + outSpan, 0), wd.w, 0, outSpan, wd.h);
+
+    const fillCorner = (cx, cy, rx, ry) => {
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, outSpan);
+      addBandStops(g);
+      c.fillStyle = g;
+      c.fillRect(rx, ry, outSpan, outSpan);
+    };
+    fillCorner(0, 0, -outSpan, -outSpan);
+    fillCorner(wd.w, 0, wd.w, -outSpan);
+    fillCorner(0, wd.h, -outSpan, wd.h);
+    fillCorner(wd.w, wd.h, wd.w, wd.h);
+
+    // 2. Soft inward mist lip melting the hard world rectangle into surrounding clouds
+    const fillLip = (g, x, y, w, h) => {
+      g.addColorStop(0, `rgba(182, 198, 246, ${(0.24 * alphaScale).toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(120, 136, 204, ${(0.08 * alphaScale).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(182, 198, 246, 0)');
+      c.fillStyle = g;
+      c.fillRect(x, y, w, h);
+    };
+    fillLip(c.createLinearGradient(0, 0, 0, inSpan), 0, 0, wd.w, inSpan);
+    fillLip(c.createLinearGradient(0, wd.h, 0, wd.h - inSpan), 0, wd.h - inSpan, wd.w, inSpan);
+    fillLip(c.createLinearGradient(0, 0, inSpan, 0), 0, 0, inSpan, wd.h);
+    fillLip(c.createLinearGradient(wd.w, 0, wd.w - inSpan, 0), wd.w - inSpan, 0, inSpan, wd.h);
+
+    // 3. Deterministic billowing cumulus clouds hugging outer border (frustum-culled)
+    const sprites = getCloudSprites();
+    const baseSize = Math.min(wd.w, wd.h) * 0.44;
+    const drawWorldPuff = (wx, wy, size, spriteIdx, aMult) => {
+      const sHalf = size * 0.5 * cam.scale;
+      const sx = wx * cam.scale + cam.x;
+      const sy = wy * cam.scale + cam.y;
+      if (sx + sHalf < -20 || sx - sHalf > rect.width + 20 || sy + sHalf < -20 || sy - sHalf > rect.height + 20) return;
+      c.globalAlpha = clamp(aMult * alphaScale, 0, 1);
+      c.drawImage(sprites[spriteIdx % sprites.length], wx - size * 0.5, wy - size * 0.5, size, size);
+    };
+
+    // Top & Bottom borders (12 overlapping puffs each + softer outer drift)
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11;
+      const x = -baseSize * 0.14 + t * (wd.w + baseSize * 0.28);
+      const szT = baseSize * (0.88 + ((i * 7) % 5) * 0.09);
+      const szB = baseSize * (0.88 + ((i * 11) % 5) * 0.09);
+      const jT = ((i * 13) % 5 - 2) * baseSize * 0.04;
+      const jB = ((i * 17) % 5 - 2) * baseSize * 0.04;
+      drawWorldPuff(x + jB * 0.45, -szT * 0.18 + jT, szT, i, 0.42);
+      drawWorldPuff(x - jT * 0.35, -szT * 0.52 + jT, szT * 1.28, i + 2, 0.22);
+      drawWorldPuff(x + jT * 0.45, wd.h + szB * 0.18 + jB, szB, i + 1, 0.42);
+      drawWorldPuff(x - jB * 0.35, wd.h + szB * 0.52 + jB, szB * 1.28, i + 3, 0.22);
+    }
+
+    // Left & Right borders (8 overlapping puffs each + softer outer drift)
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const y = -baseSize * 0.10 + t * (wd.h + baseSize * 0.20);
+      const szL = baseSize * (0.90 + ((i * 11) % 5) * 0.09);
+      const szR = baseSize * (0.90 + ((i * 7) % 5) * 0.09);
+      const jL = ((i * 19) % 5 - 2) * baseSize * 0.04;
+      const jR = ((i * 23) % 5 - 2) * baseSize * 0.04;
+      drawWorldPuff(-szL * 0.18 + jL, y + jR * 0.4, szL, i + 1, 0.42);
+      drawWorldPuff(-szL * 0.52 + jL, y - jL * 0.3, szL * 1.28, i + 3, 0.22);
+      drawWorldPuff(wd.w + szR * 0.18 + jR, y + jL * 0.4, szR, i + 2, 0.42);
+      drawWorldPuff(wd.w + szR * 0.52 + jR, y - jR * 0.3, szR * 1.28, i, 0.22);
+    }
+
+    // 4 soft corner anchors
+    const cSz = baseSize * 1.22;
+    drawWorldPuff(-cSz * 0.14, -cSz * 0.14, cSz, 0, 0.48);
+    drawWorldPuff(wd.w + cSz * 0.14, -cSz * 0.14, cSz, 1, 0.48);
+    drawWorldPuff(-cSz * 0.14, wd.h + cSz * 0.14, cSz, 2, 0.48);
+    drawWorldPuff(wd.w + cSz * 0.14, wd.h + cSz * 0.14, cSz, 3, 0.48);
+
+    c.restore();
+  }
+
   function drawCloudTransitionOverlay(c, rect, maxTownReveal, focusScreenX, focusScreenY, townScreenSpan) {
     if (maxTownReveal <= 0.01) return;
     const rev = clamp(maxTownReveal, 0, 1);
@@ -1674,10 +1901,12 @@
 
     // Subtle cartographic parchment/astral frame
     ctx.fillStyle = '#11153a';
-    ctx.strokeStyle = 'rgba(129, 140, 248, 0.35)';
-    ctx.lineWidth = Math.max(1.5, 2 / cam.scale);
     ctx.fillRect(0, 0, wd.w, wd.h);
-    ctx.strokeRect(0, 0, wd.w, wd.h);
+    if (!(hasWorldAsset && ui.mode === 'play')) {
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.35)';
+      ctx.lineWidth = Math.max(1.5, 2 / cam.scale);
+      ctx.strokeRect(0, 0, wd.w, wd.h);
+    }
 
     if (hasWorldAsset) {
       const worldRes = ensureImageLoaded(ms.world.assetType, ms.world.assetId, ms.world.url);
@@ -1703,6 +1932,11 @@
       }
     }
     ctx.restore();
+
+    // 1a. Misty Cloud Effect Outside the World Map Border
+    if (hasWorldAsset) {
+      drawWorldBorderMist(ctx, wd, cam, rect, maxTownReveal);
+    }
 
     // 1b. Zooming Through Clouds Sea & Perimeter Cloud Bed (Play Mode only)
     if (ui.mode === 'play' && maxTownReveal > 0.01) {
@@ -3368,6 +3602,7 @@
       body.dataset.townId = '';
       body.dataset.placeSig = '';
       const { inProgress, completed } = getMissionNodesSplit();
+      const cropFn = bridge.sanitizeCrop || sanitizeCrop;
       const renderMissionCard = (m, isDone) => {
         const linkedIds = getLinkedNodeIds(m.id);
         const linkedPlaces = linkedIds.map(getNodeById).filter(n => n && n.category === 'place');
@@ -3375,29 +3610,39 @@
         const locHint = directPins.length > 0
           ? (directPins[0].layerId === 'world' ? bridge.t('map.onWorld') : getTownDisplayName(ms.towns.find(t => t.id === directPins[0].layerId)))
           : (linkedPlaces.length > 0 ? linkedPlaces[0].name : '');
+        const hasBg = Boolean(m.bgImage);
+        const opacity = typeof m.bgOpacity === 'number' ? m.bgOpacity : 0.35;
+        const gradOpacity = Math.max(0.18, 0.92 - opacity * 0.72);
+        const bgCrop = cropFn(m.bgCrop);
+        const bgTransform = `translate(${(bgCrop.x * 50).toFixed(2)}%, ${(bgCrop.y * 50).toFixed(2)}%) scale(${bgCrop.zoom.toFixed(3)})`;
+        const notesText = m.notes && m.notes.trim() ? m.notes.trim() : '';
         return `
-          <div class="indigo-card rounded-xl p-2.5 space-y-2 ${isDone ? 'opacity-75' : ''}">
-            <div class="flex items-start gap-2.5">
-              ${renderCroppedAvatarHtml(m, 'w-9 h-9', isDone ? '#00d285' : '#ffb703')}
-              <div class="min-w-0 flex-1">
-                <div class="text-xs font-bold text-white leading-snug break-words ${isDone ? 'line-through text-white/75' : ''}">${esc(m.name)}</div>
-                <div class="flex items-center gap-1.5 flex-wrap mt-0.5 text-[10px]">
-                  ${m.status ? `<span class="text-white/70 truncate">${esc(m.status)}</span>` : ''}
-                  ${locHint ? `<span class="text-white/55 truncate">📍 ${esc(locHint)}</span>` : ''}
+          <div data-ms-card="${escA(m.id)}" class="relative rounded-2xl overflow-hidden border border-white/25 hover:border-white/60 bg-indigoCard cursor-pointer transition shadow-lg ${isDone ? 'opacity-80' : ''}">
+            ${hasBg ? `<img src="${escA(m.bgImage)}" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" style="opacity:${opacity.toFixed(2)};transform-origin:center center;transform:${bgTransform}" />` : ''}
+            <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(180deg, rgba(20, 23, 66, ${(gradOpacity * 0.55).toFixed(2)}) 0%, rgba(20, 23, 66, ${(gradOpacity * 0.92).toFixed(2)}) 68%, rgba(20, 23, 66, 0.98) 100%)"></div>
+            <div class="relative z-10 p-3.5 space-y-2.5 flex flex-col justify-between min-h-[152px]">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-md ${isDone ? 'bg-[#00d285]/20 border-[#00d285] text-[#00d285]' : 'bg-[#ffb703]/20 border-[#ffb703] text-[#ffb703]'} border text-[9.5px] font-bold uppercase tracking-wider">${esc(bridge.t(isDone ? 'mission.completed' : 'mission.inProgress'))}</span>
+                    ${m.status ? `<span class="px-2 py-0.5 rounded-md bg-indigoPanel/90 border border-white/20 text-[9.5px] font-semibold text-white truncate max-w-[120px]">${esc(m.status)}</span>` : ''}
+                  </div>
+                  ${locHint ? `<span class="text-[10px] text-white/75 truncate max-w-[140px]">📍 ${esc(locHint)}</span>` : ''}
                 </div>
+                <h4 class="font-bold text-base text-white leading-snug break-words ${isDone ? 'line-through text-white/75' : ''}">${esc(m.name)}</h4>
+                <p class="text-xs leading-relaxed whitespace-pre-wrap break-words line-clamp-4 ${notesText ? 'text-white/90' : 'text-white/55 italic'}">${esc(notesText || bridge.t('dir.noNotes'))}</p>
               </div>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" data-ms-toggle-done="${escA(m.id)}" data-ms-next="${isDone ? 'in_progress' : 'completed'}" class="flex-1 ${isDone ? 'indigo-control' : 'bg-[#00d285]/15 hover:bg-[#00d285]/25 border border-[#00d285]/70 text-[#00d285]'} py-1 px-2 rounded-lg text-[10px] font-bold transition">${esc(bridge.t(isDone ? 'map.markInProgress' : 'map.markComplete'))}</button>
-              <button type="button" data-ms-locate="${escA(m.id)}" class="indigo-control py-1 px-2 rounded-lg text-[10px] font-semibold shrink-0">${esc(bridge.t('map.locate'))}</button>
-              <button type="button" data-ms-modify="${escA(m.id)}" class="indigo-control py-1 px-2 rounded-lg text-[10px] font-semibold shrink-0">${esc(bridge.t('insp.edit'))}</button>
+              <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-white/15">
+                <button type="button" data-ms-toggle-done="${escA(m.id)}" data-ms-next="${isDone ? 'in_progress' : 'completed'}" class="${isDone ? 'indigo-control' : 'bg-[#00d285]/18 hover:bg-[#00d285]/28 border border-[#00d285]/80 text-[#00d285]'} py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition">${esc(bridge.t(isDone ? 'map.markInProgress' : 'map.markComplete'))}</button>
+                <button type="button" data-ms-locate="${escA(m.id)}" class="indigo-control py-1.5 px-2.5 rounded-xl text-[11px] font-semibold">${esc(bridge.t('map.locate'))}</button>
+              </div>
             </div>
           </div>`;
       };
 
       const activeHtml = inProgress.length === 0
         ? `<div class="text-xs text-white/65 bg-indigoCard/60 border border-white/15 rounded-xl p-3.5 text-center leading-relaxed">${esc(bridge.t('map.noActiveMissions'))}</div>`
-        : `<div class="space-y-2">${inProgress.map(m => renderMissionCard(m, false)).join('')}</div>`;
+        : `<div class="space-y-2.5">${inProgress.map(m => renderMissionCard(m, false)).join('')}</div>`;
 
       const completedHtml = completed.length > 0 ? `
         <details class="group pt-1">
@@ -3405,7 +3650,7 @@
             <span>${esc(bridge.t('map.missionsCompleted'))} (${completed.length})</span>
             <span class="group-open:rotate-180 transition-transform text-[9px]">▼</span>
           </summary>
-          <div class="space-y-2 mt-2">${completed.map(m => renderMissionCard(m, true)).join('')}</div>
+          <div class="space-y-2.5 mt-2">${completed.map(m => renderMissionCard(m, true)).join('')}</div>
         </details>` : '';
 
       body.innerHTML = `
@@ -3415,8 +3660,29 @@
         ${activeHtml}
         ${completedHtml}`;
 
+      body.querySelectorAll('[data-ms-card]').forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          const nid = card.getAttribute('data-ms-card');
+          if (!nid) return;
+          const pins = getPinsForNode(nid);
+          ui.detailReturnToTownEditId = null;
+          ui.selectedClusterPinIds = [];
+          if (pins.length > 0) {
+            ui.selectedPinId = pins[0].id;
+            ui.selectedNodeDetailId = null;
+          } else {
+            ui.selectedPinId = null;
+            ui.selectedNodeDetailId = nid;
+          }
+          ui.sidebarTab = 'details';
+          renderRightSidebar(true);
+          requestRender();
+        });
+      });
       body.querySelectorAll('[data-ms-toggle-done]').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const nid = btn.getAttribute('data-ms-toggle-done');
           const next = btn.getAttribute('data-ms-next');
           if (nid && bridge.toggleMissionStatus) {
@@ -3427,15 +3693,10 @@
         });
       });
       body.querySelectorAll('[data-ms-locate]').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const m = getNodeById(btn.getAttribute('data-ms-locate'));
           if (m) locateMissionOnMap(m);
-        });
-      });
-      body.querySelectorAll('[data-ms-modify]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const nid = btn.getAttribute('data-ms-modify');
-          if (nid) bridge.openFullInspector(nid, true);
         });
       });
       return;
@@ -3450,8 +3711,53 @@
         renderRightSidebar(true);
         return;
       }
+      const townId = town.id;
+      const getLiveTown = () => getMapState().towns.find(t => t.id === townId) || null;
       const places = bridge.getState().nodes.filter(n => n.category === 'place');
       const placeSig = places.map(p => `${p.id}:${p.name}`).join('|');
+
+      const syncCropPreviewDom = (ec, forceSliders = false) => {
+        const tPct = Math.round(ec.top * 100);
+        const bPct = Math.round(ec.bottom * 100);
+        const lPct = Math.round(ec.left * 100);
+        const rPct = Math.round(ec.right * 100);
+        const activeEl = document.activeElement;
+        const setSl = (id, valId, pct) => {
+          const sl = body.querySelector(id);
+          const vl = body.querySelector(valId);
+          if (sl && (forceSliders || activeEl !== sl)) sl.value = String(pct);
+          if (vl) vl.textContent = `${pct}%`;
+        };
+        setSl('#lpCropTopSlider', '#lpCropTopVal', tPct);
+        setSl('#lpCropBottomSlider', '#lpCropBottomVal', bPct);
+        setSl('#lpCropLeftSlider', '#lpCropLeftVal', lPct);
+        setSl('#lpCropRightSlider', '#lpCropRightVal', rPct);
+        const topMask = body.querySelector('#lpCropMaskTop');
+        const botMask = body.querySelector('#lpCropMaskBottom');
+        const leftMask = body.querySelector('#lpCropMaskLeft');
+        const rightMask = body.querySelector('#lpCropMaskRight');
+        const keepBox = body.querySelector('#lpCropKeepBox');
+        if (topMask) topMask.style.height = `${tPct}%`;
+        if (botMask) botMask.style.height = `${bPct}%`;
+        if (leftMask) {
+          leftMask.style.top = `${tPct}%`;
+          leftMask.style.bottom = `${bPct}%`;
+          leftMask.style.width = `${lPct}%`;
+        }
+        if (rightMask) {
+          rightMask.style.top = `${tPct}%`;
+          rightMask.style.bottom = `${bPct}%`;
+          rightMask.style.width = `${rPct}%`;
+        }
+        if (keepBox) {
+          keepBox.style.top = `${tPct}%`;
+          keepBox.style.bottom = `${bPct}%`;
+          keepBox.style.left = `${lPct}%`;
+          keepBox.style.right = `${rPct}%`;
+        }
+      };
+
+      const ecNow = sanitizeEdgeCrop(town.edgeCrop);
 
       // In-place update so continuous slider dragging stays silky smooth
       if (!forceRebuild && body.dataset.view === 'town' && body.dataset.townId === town.id) {
@@ -3471,6 +3777,26 @@
         const opVal = body.querySelector('#lpOpacityVal');
         if (opSl && activeEl !== opSl) opSl.value = String(opPct);
         if (opVal) opVal.textContent = `${opPct}%`;
+
+        const previewBox = body.querySelector('#lpCropPreview');
+        if (previewBox) {
+          const liveRes = ensureImageLoaded(town.assetType, town.assetId, town.url);
+          const liveSrc = liveRes.objectUrl || (liveRes.img && liveRes.img.src) || town.url || '';
+          let previewImg = previewBox.querySelector('img');
+          if (liveSrc) {
+            if (!previewImg) {
+              previewImg = document.createElement('img');
+              previewImg.alt = '';
+              previewImg.className = 'w-full h-full object-fill pointer-events-none select-none';
+              previewBox.insertBefore(previewImg, previewBox.firstChild);
+            }
+            if (previewImg.getAttribute('src') !== liveSrc) {
+              previewImg.src = liveSrc;
+            }
+          }
+        }
+
+        syncCropPreviewDom(ecNow);
 
         const ftPct = Math.round(town.edgeFeather * 100);
         const ftSl = body.querySelector('#lpFeatherSlider');
@@ -3494,6 +3820,13 @@
       body.dataset.placeSig = placeSig;
       const townDisplay = getTownDisplayName(town);
       const assignedIds = new Set(ms.towns.filter(t => t.id !== town.id && t.linkedPlaceNodeId).map(t => t.linkedPlaceNodeId));
+      const townRes = ensureImageLoaded(town.assetType, town.assetId, town.url);
+      const previewSrc = townRes.objectUrl || (townRes.img && townRes.img.src) || town.url || '';
+      const tPct = Math.round(ecNow.top * 100);
+      const bPct = Math.round(ecNow.bottom * 100);
+      const lPct = Math.round(ecNow.left * 100);
+      const rPct = Math.round(ecNow.right * 100);
+      const maxSidePct = Math.round(MAX_EDGE_CROP_SIDE * 100);
 
       body.innerHTML = `
         <div class="space-y-3">
@@ -3518,6 +3851,53 @@
               <span id="lpOpacityVal" class="font-bold text-white">${Math.round(town.editOpacity * 100)}%</span>
             </div>
             <input id="lpOpacitySlider" type="range" min="20" max="100" value="${Math.round(town.editOpacity * 100)}" class="w-full h-1.5 bg-indigoCard rounded-lg cursor-pointer" />
+          </div>
+          <div class="indigo-card rounded-xl p-2.5 space-y-2 border border-white/15">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider text-white/90">${esc(bridge.t('map.cropEdges'))}</div>
+                <div class="text-[9.5px] text-white/60 leading-tight">${esc(bridge.t('map.cropHint'))}</div>
+              </div>
+              <button type="button" id="lpResetCrop" class="indigo-control px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0">${esc(bridge.t('map.cropReset'))}</button>
+            </div>
+            <div id="lpCropPreview" class="relative w-full aspect-[16/10] rounded-lg overflow-hidden border border-white/20 bg-indigoBg select-none">
+              ${previewSrc ? `<img src="${escA(previewSrc)}" alt="" class="w-full h-full object-fill pointer-events-none select-none" />` : ''}
+              <div id="lpCropMaskTop" class="absolute left-0 right-0 top-0 bg-[#0b0d2b]/75 pointer-events-none" style="height:${tPct}%"></div>
+              <div id="lpCropMaskBottom" class="absolute left-0 right-0 bottom-0 bg-[#0b0d2b]/75 pointer-events-none" style="height:${bPct}%"></div>
+              <div id="lpCropMaskLeft" class="absolute left-0 bg-[#0b0d2b]/75 pointer-events-none" style="top:${tPct}%;bottom:${bPct}%;width:${lPct}%"></div>
+              <div id="lpCropMaskRight" class="absolute right-0 bg-[#0b0d2b]/75 pointer-events-none" style="top:${tPct}%;bottom:${bPct}%;width:${rPct}%"></div>
+              <div id="lpCropKeepBox" class="absolute border-2 border-[#ffb703]/90 rounded-[2px] pointer-events-none" style="top:${tPct}%;bottom:${bPct}%;left:${lPct}%;right:${rPct}%"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-x-2.5 gap-y-2">
+              <div>
+                <div class="flex justify-between text-[10px] text-white/80 mb-0.5">
+                  <span>${esc(bridge.t('map.cropTop'))}</span>
+                  <span id="lpCropTopVal" class="font-bold text-white">${tPct}%</span>
+                </div>
+                <input id="lpCropTopSlider" type="range" min="0" max="${maxSidePct}" value="${tPct}" class="w-full h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] text-white/80 mb-0.5">
+                  <span>${esc(bridge.t('map.cropBottom'))}</span>
+                  <span id="lpCropBottomVal" class="font-bold text-white">${bPct}%</span>
+                </div>
+                <input id="lpCropBottomSlider" type="range" min="0" max="${maxSidePct}" value="${bPct}" class="w-full h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] text-white/80 mb-0.5">
+                  <span>${esc(bridge.t('map.cropLeft'))}</span>
+                  <span id="lpCropLeftVal" class="font-bold text-white">${lPct}%</span>
+                </div>
+                <input id="lpCropLeftSlider" type="range" min="0" max="${maxSidePct}" value="${lPct}" class="w-full h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] text-white/80 mb-0.5">
+                  <span>${esc(bridge.t('map.cropRight'))}</span>
+                  <span id="lpCropRightVal" class="font-bold text-white">${rPct}%</span>
+                </div>
+                <input id="lpCropRightSlider" type="range" min="0" max="${maxSidePct}" value="${rPct}" class="w-full h-1.5 bg-indigoPanel rounded-lg cursor-pointer" />
+              </div>
+            </div>
           </div>
           <div>
             <div class="flex justify-between text-[10.5px] text-white/80 mb-0.5">
@@ -3553,76 +3933,132 @@
         requestRender();
       });
       body.querySelector('#lpLinkedPlaceSelect')?.addEventListener('change', (e) => {
+        const curTown = getLiveTown();
+        if (!curTown) return;
         const nextPlaceId = e.target.value || '';
-        town.linkedPlaceNodeId = nextPlaceId;
+        curTown.linkedPlaceNodeId = nextPlaceId;
         const pNode = nextPlaceId ? getNodeById(nextPlaceId) : null;
-        if (pNode) town.name = pNode.name.slice(0, 48);
-        town.updatedAt = Date.now();
+        if (pNode) curTown.name = pNode.name.slice(0, 48);
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
         const titleEl = body.querySelector('#lpTownTitle');
-        if (titleEl) titleEl.textContent = getTownDisplayName(town);
+        if (titleEl) titleEl.textContent = getTownDisplayName(curTown);
         renderBlueprintDrawer();
         renderTownSwitcher();
         requestRender();
       });
       body.querySelector('#lpInspectPlaceBtn')?.addEventListener('click', () => {
-        if (town.linkedPlaceNodeId) {
-          ui.selectedNodeDetailId = town.linkedPlaceNodeId;
-          ui.detailReturnToTownEditId = town.id;
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        if (curTown.linkedPlaceNodeId) {
+          ui.selectedNodeDetailId = curTown.linkedPlaceNodeId;
+          ui.detailReturnToTownEditId = curTown.id;
           renderRightSidebar(true);
         }
       });
       body.querySelector('#lpOpacitySlider')?.addEventListener('input', (e) => {
-        town.editOpacity = Number(e.target.value) / 100;
-        body.querySelector('#lpOpacityVal').textContent = `${e.target.value}%`;
-        town.updatedAt = Date.now();
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        curTown.editOpacity = Number(e.target.value) / 100;
+        const opVal = body.querySelector('#lpOpacityVal');
+        if (opVal) opVal.textContent = `${e.target.value}%`;
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
         requestRender();
       });
+
+      const bindCropSlider = (sel, key, oppKey) => {
+        body.querySelector(sel)?.addEventListener('input', (e) => {
+          const curTown = getLiveTown();
+          if (!curTown) return;
+          const cur = sanitizeEdgeCrop(curTown.edgeCrop);
+          const maxPct = Math.min(maxSidePct, Math.round((MAX_EDGE_CROP_AXIS_SUM - cur[oppKey]) * 100));
+          const pct = clamp(Number(e.target.value) || 0, 0, maxPct);
+          e.target.value = String(pct);
+          const next = { ...cur, [key]: pct / 100 };
+          applyTownEdgeCrop(curTown, next);
+          syncCropPreviewDom(sanitizeEdgeCrop(curTown.edgeCrop));
+          bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
+          requestRender();
+        });
+      };
+      bindCropSlider('#lpCropTopSlider', 'top', 'bottom');
+      bindCropSlider('#lpCropBottomSlider', 'bottom', 'top');
+      bindCropSlider('#lpCropLeftSlider', 'left', 'right');
+      bindCropSlider('#lpCropRightSlider', 'right', 'left');
+
+      body.querySelector('#lpResetCrop')?.addEventListener('click', () => {
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        applyTownEdgeCrop(curTown, { top: 0, right: 0, bottom: 0, left: 0 });
+        syncCropPreviewDom(sanitizeEdgeCrop(curTown.edgeCrop), true);
+        bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+        requestRender();
+      });
+
       body.querySelector('#lpFeatherSlider')?.addEventListener('input', (e) => {
-        town.edgeFeather = Number(e.target.value) / 100;
-        body.querySelector('#lpFeatherVal').textContent = `${e.target.value}%`;
-        town.updatedAt = Date.now();
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        curTown.edgeFeather = Number(e.target.value) / 100;
+        const ftVal = body.querySelector('#lpFeatherVal');
+        if (ftVal) ftVal.textContent = `${e.target.value}%`;
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
         requestRender();
       });
       body.querySelector('#lpRevealSlider')?.addEventListener('input', (e) => {
+        const curTown = getLiveTown();
+        if (!curTown) return;
         const val = Number(e.target.value) || 0;
-        town.revealThreshold = val;
-        body.querySelector('#lpRevealVal').textContent = val > 0 ? `${val}px` : bridge.t('map.revealAuto');
-        town.updatedAt = Date.now();
+        curTown.revealThreshold = val;
+        const rvVal = body.querySelector('#lpRevealVal');
+        if (rvVal) rvVal.textContent = val > 0 ? `${val}px` : bridge.t('map.revealAuto');
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_EDIT_MS });
         requestRender();
       });
       body.querySelector('#lpResetRot')?.addEventListener('click', () => {
-        town.rotation = 0;
-        body.querySelector('#lpRotVal').textContent = '0°';
-        town.updatedAt = Date.now();
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        curTown.rotation = 0;
+        const rotVal = body.querySelector('#lpRotVal');
+        if (rotVal) rotVal.textContent = '0°';
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
         requestRender();
       });
       body.querySelector('#lpBringFwd')?.addEventListener('click', () => {
-        const maxZ = ms.towns.reduce((m, t) => Math.max(m, t.zIndex || 0), 0);
-        town.zIndex = maxZ + 1;
-        town.updatedAt = Date.now();
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        const liveTowns = getMapState().towns || [];
+        const maxZ = liveTowns.reduce((m, t) => Math.max(m, t.zIndex || 0), 0);
+        curTown.zIndex = maxZ + 1;
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
         requestRender();
       });
       body.querySelector('#lpSendBack')?.addEventListener('click', () => {
-        const minZ = ms.towns.reduce((m, t) => Math.min(m, t.zIndex || 0), 0);
-        town.zIndex = minZ - 1;
-        town.updatedAt = Date.now();
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        const liveTowns = getMapState().towns || [];
+        const minZ = liveTowns.reduce((m, t) => Math.min(m, t.zIndex || 0), 0);
+        curTown.zIndex = minZ - 1;
+        curTown.updatedAt = Date.now();
         bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
         requestRender();
       });
       body.querySelector('#lpReplaceImg')?.addEventListener('click', () => {
-        openAssetModal({ kind: 'replace-town', townId: town.id });
+        const curTown = getLiveTown();
+        if (!curTown) return;
+        openAssetModal({ kind: 'replace-town', townId: curTown.id });
       });
       body.querySelector('#lpDeleteTown')?.addEventListener('click', () => {
+        const curTown = getLiveTown();
+        if (!curTown) return;
         bridge.showConfirmDialog(
           bridge.t('map.deleteTownConfirmTitle'),
-          bridge.t('map.deleteTownConfirmMsg', { name: getTownDisplayName(town) }),
-          () => deleteTownPreservingPins(town.id)
+          bridge.t('map.deleteTownConfirmMsg', { name: getTownDisplayName(curTown) }),
+          () => deleteTownPreservingPins(curTown.id)
         );
       });
       return;
@@ -4021,6 +4457,7 @@
           rotation: 0,
           editOpacity: 0.85,
           edgeFeather: 0.18,
+          edgeCrop: { top: 0, right: 0, bottom: 0, left: 0 },
           revealThreshold: 0,
           zIndex: maxZ + 1,
           updatedAt: now
@@ -4047,6 +4484,7 @@
           town.url = asset.url;
           town.imgWidth = asset.width;
           town.imgHeight = asset.height;
+          town.edgeCrop = { top: 0, right: 0, bottom: 0, left: 0 };
           town.height = clamp(town.width * (asset.height / Math.max(1, asset.width)), 0.015, 2.0);
           town.updatedAt = now;
           for (const k of featherCache.keys()) {
@@ -4327,6 +4765,8 @@
     serializeMapState,
     mergeMapStates,
     sanitizeCrop,
+    sanitizeEdgeCrop,
+    applyTownEdgeCrop,
     buildPlayModeClusters,
     pinLinkedEntriesNearby,
     getAssignedTownPlaceIds,
