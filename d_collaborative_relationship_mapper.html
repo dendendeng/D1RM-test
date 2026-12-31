@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
   <script src="i18n.js"></script>
+  <script src="map.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -117,6 +118,20 @@
     .dir-expand-inner { overflow: hidden; }
     .dir-expand-chevron { display: inline-block; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
     .dir-expand-chevron.is-open { transform: rotate(180deg); }
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+    @media (pointer: coarse) {
+      #mapToolbar button, #mapToolbar select {
+        min-height: 2.25rem;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dir-expand-wrapper, .dir-expand-chevron, .indigo-control {
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body class="h-screen h-[100dvh] w-screen flex flex-col select-none bg-indigoBg text-white">
@@ -148,6 +163,10 @@
         <button id="btnViewDir" type="button" class="px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 text-white/80 hover:text-white transition">
           <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
           <span data-i18n="mapper.viewDir">Directory</span>
+        </button>
+        <button id="btnViewMap" type="button" class="px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 text-white/80 hover:text-white transition">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span data-i18n="mapper.viewMap">Map</span>
         </button>
       </div>
 
@@ -315,7 +334,118 @@
       </div>
     </section>
 
-    <aside id="inspectorDrawer" class="hidden w-full sm:w-[405px] shrink-0 bg-indigoPanel border-l border-white/20 h-full flex flex-col z-20 absolute right-0 top-0 shadow-2xl">
+    <section id="mapViewSection" class="hidden flex-1 min-h-0 relative astral-canvas-bg overflow-hidden">
+      <canvas id="mapCanvas" class="block w-full h-full touch-none cursor-grab"></canvas>
+
+      <!-- Compact Single-Row Floating Map Toolbar -->
+      <div class="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-col items-start gap-1.5 pointer-events-none">
+        <div id="mapToolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Map Controls" aria-controls="mapCanvas" class="pointer-events-auto max-w-full flex-wrap sm:flex-nowrap sm:overflow-x-auto no-scrollbar indigo-panel rounded-xl p-1 flex items-center gap-1 shadow-2xl">
+          <div role="group" aria-label="Map Mode" class="flex items-center gap-0.5 bg-indigoBg/70 p-0.5 rounded-lg border border-white/15 shrink-0">
+            <button id="btnMapModePlay" type="button" aria-pressed="true" class="indigo-control-active px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 shrink-0 transition">
+              <span data-i18n="map.playMode">Play</span>
+            </button>
+            <button id="btnMapModeEdit" type="button" aria-pressed="false" class="indigo-control px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 shrink-0 transition">
+              <span data-i18n="map.editMaps">Edit Maps</span>
+            </button>
+          </div>
+
+          <span role="separator" aria-orientation="vertical" class="hidden sm:block w-px h-5 bg-white/20 mx-0.5 shrink-0"></span>
+
+          <div role="group" aria-label="Play Actions" class="flex items-center gap-1 shrink-0">
+            <button id="btnMapMovePins" type="button" aria-pressed="false" class="indigo-control px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+              <span class="hidden sm:inline" data-i18n="map.movePins">Move Pins</span>
+            </button>
+            <button id="btnMapShowLinks" type="button" aria-pressed="false" class="indigo-control px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span class="hidden sm:inline" data-i18n="map.showAllLinks">Links</span>
+            </button>
+            <button id="btnMapNewPin" type="button" aria-pressed="false" class="indigo-control px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="hidden md:inline" data-i18n="map.newPin">New Pin</span>
+            </button>
+          </div>
+
+          <div role="group" aria-label="Edit Layers" class="flex items-center gap-1 shrink-0">
+            <button id="btnMapAddWorld" type="button" class="hidden indigo-control px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0">
+              <span data-i18n="map.setWorldMap">Set World Map</span>
+            </button>
+            <button id="btnMapAddTown" type="button" class="hidden indigo-control-active px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0">
+              <span data-i18n="map.addTownMap">Add Town Map</span>
+            </button>
+            <button id="btnMapWorldSettingsBtn" type="button" title="Remove World Map" data-i18n-title="map.removeWorldMap" class="hidden indigo-control px-2 py-1 rounded-lg text-[11px] font-semibold text-[#ff6b9d] shrink-0">
+              <span aria-hidden="true">✕</span>
+            </button>
+          </div>
+
+          <span role="separator" aria-orientation="vertical" class="hidden sm:block w-px h-5 bg-white/20 mx-0.5 shrink-0"></span>
+
+          <select id="mapTownSwitcher" aria-label="Jump to Town" data-i18n-title="map.jumpToTown" class="bg-indigoCard border border-white/20 focus:border-white rounded-lg px-2 py-1 text-[11px] font-semibold text-white outline-none max-w-[140px] sm:max-w-[175px] shrink-0">
+            <option value="world" data-i18n="map.worldOverview">World Overview</option>
+          </select>
+
+          <button id="btnMapBlueprintToggle" type="button" aria-pressed="false" class="indigo-control px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 shrink-0">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="14" y2="13"/></svg>
+            <span data-i18n="map.blueprint">Blueprint</span>
+            <span id="mapBlueprintUnplacedCount" class="hidden cat-count-badge px-1.5 py-0.5 rounded text-[9.5px] font-bold leading-none">0</span>
+          </button>
+        </div>
+
+        <!-- Compact Search Jump Results on Map -->
+        <div id="mapSearchResults" class="hidden pointer-events-auto indigo-panel rounded-xl shadow-2xl w-64 max-h-64 overflow-y-auto pb-1"></div>
+
+        <!-- Placement / New Pin Banner -->
+        <div id="mapPlacementBanner" class="hidden pointer-events-auto indigo-panel rounded-full px-3.5 py-1.5 flex items-center gap-2.5 text-xs shadow-xl border border-[#ffb703]">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#ffb703] animate-pulse shrink-0"></span>
+          <span id="mapPlacementBannerText" class="font-semibold text-white">Click on map to place</span>
+          <button id="btnCancelMapPlacement" type="button" data-i18n="map.cancelPlace" class="indigo-control px-2 py-0.5 rounded-full text-[10.5px] font-semibold">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Empty World Map Setup Prompt -->
+      <div id="mapEmptyOverlay" class="hidden absolute inset-0 flex items-center justify-center p-4 pointer-events-none z-10">
+        <div class="indigo-panel rounded-2xl p-6 max-w-sm text-center pointer-events-auto shadow-2xl space-y-3">
+          <h3 class="font-bold text-base text-white" data-i18n="map.emptyTitle">Uncharted World Map</h3>
+          <p class="text-xs text-white/80 leading-relaxed" data-i18n="map.emptyDesc">Upload a World Map (or paste an image URL) to anchor your campaign towns, then zoom smoothly into each town map and drop your Web entries as pins.</p>
+          <button id="btnMapEmptySetWorld" type="button" data-i18n="map.emptyBtn" class="indigo-control-active hover:bg-indigoHover px-4 py-2 rounded-xl text-xs font-bold">+ Set World Map</button>
+        </div>
+      </div>
+
+      <!-- Collapsible Blueprint Drawer (Left side; overlay on mobile) -->
+      <aside id="mapBlueprintDrawer" class="hidden absolute top-[6.25rem] sm:top-14 left-2.5 bottom-20 sm:bottom-16 z-20 w-[calc(100%-1.25rem)] max-w-[285px] indigo-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div class="px-3 py-2 bg-indigoCard border-b border-white/20 flex items-center justify-between gap-2 shrink-0">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-white" data-i18n="map.blueprintTitle">Blueprint Tray</span>
+          <button id="btnCloseMapBlueprint" type="button" class="indigo-control w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center" aria-label="Close">✕</button>
+        </div>
+        <div class="p-2 bg-indigoPanel border-b border-white/15 shrink-0">
+          <div class="flex items-center gap-1 bg-indigoBg/70 p-0.5 rounded-xl border border-white/15">
+            <button id="tabBpUnplaced" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-bold indigo-control-active">
+              <span data-i18n="map.unplaced">Unplaced</span> (<span id="bpUnplacedCount">0</span>)
+            </button>
+            <button id="tabBpPlaced" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-white/75 hover:text-white">
+              <span data-i18n="map.placed">Placed</span> (<span id="bpPlacedCount">0</span>)
+            </button>
+          </div>
+        </div>
+        <div id="mapBpLinkedBox" class="hidden p-2.5 bg-[#ffb703]/10 border-b border-[#ffb703]/35 shrink-0"></div>
+        <div id="mapBlueprintList" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+      </aside>
+
+      <!-- Floating Pin Quick-Card Popover -->
+      <div id="mapQuickCard" class="hidden absolute z-30 indigo-panel rounded-2xl shadow-2xl overflow-hidden border border-white/30"></div>
+
+      <!-- Edit Maps Floating Layer Properties Panel -->
+      <aside id="mapLayerPanel" class="hidden absolute top-14 right-2.5 z-20 w-[264px] max-w-[calc(100%-1.25rem)] indigo-panel rounded-2xl shadow-2xl overflow-hidden flex flex-col"></aside>
+
+      <!-- Map Zoom Controls Dock (safe-area aware) -->
+      <div class="zoom-controls-dock fixed sm:absolute z-20 flex items-center gap-1.5 indigo-panel p-1.5 rounded-xl shadow-2xl">
+        <button id="btnMapZoomIn" type="button" title="Zoom In Map" data-i18n-title="map.zoomInTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">+</button>
+        <button id="btnMapZoomOut" type="button" title="Zoom Out Map" data-i18n-title="map.zoomOutTitle" class="indigo-control w-10 h-9 sm:w-9 sm:h-8 rounded-lg font-bold text-base sm:text-sm flex items-center justify-center">−</button>
+        <button id="btnMapZoomFit" type="button" title="Fit View" data-i18n-title="mapper.fitTitle" data-i18n="map.fitWorld" class="indigo-control px-3 sm:px-2.5 h-9 sm:h-8 rounded-lg font-semibold text-xs sm:text-[11px] flex items-center justify-center">Fit</button>
+      </div>
+    </section>
+
+    <aside id="inspectorDrawer" class="hidden w-full sm:w-[405px] shrink-0 bg-indigoPanel border-l border-white/20 h-full flex flex-col z-40 absolute right-0 top-0 shadow-2xl">
       <div class="px-4 py-3 bg-indigoCard border-b border-white/20 flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <span id="inspectorCatDot" class="w-3 h-3 rounded-full bg-[#ff3b7f] shrink-0"></span>
@@ -366,7 +496,11 @@
           </div>
         </div>
 
-        <div class="p-3.5 bg-indigoCard border-t border-white/20 shrink-0">
+        <div class="p-3.5 bg-indigoCard border-t border-white/20 shrink-0 grid grid-cols-2 gap-2">
+          <button id="btnInspectorLocateMap" type="button" class="indigo-control w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+            <span data-i18n="map.locateOnMap">Locate on Map</span>
+          </button>
           <button id="btnEnterModifyMode" type="button" class="indigo-control-active hover:bg-indigoHover w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             <span id="btnEnterModifyModeText">Modify</span>
@@ -731,7 +865,57 @@
     </div>
   </div>
 
-  <div id="toastBox" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 indigo-panel px-4 py-2 rounded-full text-xs font-semibold text-white shadow-xl">
+  <div id="mapAssetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="indigo-panel rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 bg-indigoCard border-b border-white/20 flex items-center justify-between">
+        <h3 id="mapAssetModalTitle" class="font-bold text-sm text-white" data-i18n="map.modalWorldTitle">Set World Map</h3>
+        <button id="btnCloseMapAssetModal" type="button" class="text-white/80 hover:text-white text-sm font-bold" aria-label="Close">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div id="mapAssetTownNameRow" class="hidden">
+          <label for="mapAssetTownNameInput" class="block text-xs font-semibold text-white mb-1" data-i18n="map.townName">Town Map Name</label>
+          <input id="mapAssetTownNameInput" type="text" maxlength="48" placeholder="e.g. Phandalin, Waterdeep" data-i18n-placeholder="map.townNamePlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3 py-2 text-sm text-white outline-none" />
+        </div>
+
+        <div class="flex items-center gap-1 bg-indigoBg/80 p-1 rounded-xl border border-white/15">
+          <button id="tabMapAssetUpload" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold indigo-control-active" data-i18n="map.uploadTab">Upload Image</button>
+          <button id="tabMapAssetUrl" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-semibold text-white/75 hover:text-white" data-i18n="map.urlTab">Image URL</button>
+        </div>
+
+        <div id="boxMapAssetUpload" class="space-y-3">
+          <label id="mapAssetDropZone" class="block border-2 border-dashed border-white/25 hover:border-white/55 bg-indigoCard/70 rounded-xl p-5 text-center cursor-pointer transition">
+            <div class="text-xs font-bold text-white" data-i18n="map.chooseImage">Choose Image File</div>
+            <div class="text-[11px] text-white/65 mt-1" data-i18n="map.dropOrClick">Click or drop PNG, JPEG, WebP, or GIF (max 15 MB)</div>
+            <div id="mapAssetFileMeta" class="text-[11px] font-mono text-[#00d285] mt-2"></div>
+            <input id="mapAssetFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+          </label>
+          <label class="flex items-start gap-2 text-xs text-white/85 cursor-pointer select-none">
+            <input id="mapAssetOptimizeCheck" type="checkbox" checked class="mt-0.5 accent-[#00d285]" />
+            <span data-i18n="map.optimizeWebp">Optimize ≤ 4096px WebP (Recommended)</span>
+          </label>
+        </div>
+
+        <div id="boxMapAssetUrl" class="hidden space-y-2">
+          <label for="mapAssetUrlInput" class="block text-xs font-semibold text-white" data-i18n="map.imageUrlLabel">External Image URL</label>
+          <input id="mapAssetUrlInput" type="url" placeholder="https://example.com/world-map.webp" data-i18n-placeholder="map.imageUrlPlaceholder" class="w-full bg-indigoCard border border-white/20 focus:border-white rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        </div>
+
+        <div id="mapAssetPreviewWrap" class="hidden rounded-xl overflow-hidden border border-white/20 bg-indigoBg max-h-44 flex items-center justify-center relative">
+          <img id="mapAssetPreviewImg" alt="Map preview" class="max-h-44 w-full object-contain" />
+          <div id="mapAssetPreviewErr" class="hidden absolute inset-0 bg-indigoBg/90 flex items-center justify-center text-xs text-[#ff6b9d] font-semibold p-3" data-i18n="toast.imgLoadError">Could not load image</div>
+        </div>
+
+        <div id="mapAssetErrorBox" class="hidden rounded-xl bg-[#ff3b7f]/15 border border-[#ff3b7f] px-3 py-2 text-xs text-white font-medium"></div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btnCancelMapAssetModal" type="button" data-i18n="home.btnCancel" class="indigo-control px-4 py-2 rounded-xl text-xs font-semibold">Cancel</button>
+          <button id="btnApplyMapAssetModal" type="button" data-i18n="map.applyMap" class="indigo-control-active hover:bg-indigoHover px-4 py-2 rounded-xl text-xs font-bold">Apply Map</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBox" class="hidden fixed bottom-20 sm:bottom-4 left-1/2 -translate-x-1/2 z-50 indigo-panel px-4 py-2 rounded-full text-xs font-semibold text-white shadow-xl">
     <span id="toastMessage" data-i18n="toast.saved">Saved</span>
   </div>
 
@@ -953,7 +1137,8 @@
             notes: e.notes || '',
             updatedAt: e.updatedAt || 1
           })),
-          deleted: { ...state.deleted }
+          deleted: { ...state.deleted },
+          map: window.D1_MAP ? window.D1_MAP.serializeMapState(state.map) : undefined
         };
       }
 
@@ -1045,8 +1230,20 @@
           }
         });
 
+        let mergedMap = window.D1_MAP ? window.D1_MAP.createEmptyMapState() : undefined;
+        if (window.D1_MAP) {
+          const mapRes = window.D1_MAP.mergeMapStates(
+            localPayload?.map,
+            remotePayload?.map,
+            mergedDeleted,
+            validNodeIds
+          );
+          mergedMap = mapRes.map;
+          if (mapRes.changedFromRemote) changedFromRemote = true;
+        }
+
         return {
-          data: { nodes: mergedNodes, edges: mergedEdges, deleted: mergedDeleted },
+          data: { nodes: mergedNodes, edges: mergedEdges, deleted: mergedDeleted, map: mergedMap },
           changedFromRemote
         };
       }
@@ -1174,11 +1371,16 @@
           }
         }
 
+        if (window.D1_MAP && merged.map) {
+          window.D1_MAP.preserveActiveDrag(merged.map);
+          state.map = merged.map;
+        }
         state.nodes = merged.nodes;
         state.edges = merged.edges;
         state.deleted = merged.deleted;
 
         saveToStorage({ sync: false });
+        if (window.D1_MAP) window.D1_MAP.onStateUpdated();
 
         if (!isTypingInInspector) {
           const validIds = new Set(state.nodes.map(n => n.id));
@@ -1297,6 +1499,8 @@
         nodes: [],
         edges: [],
         deleted: {},
+        map: window.D1_MAP ? window.D1_MAP.createEmptyMapState() : { world: { assetType: 'none', assetId: '', url: '', width: 1600, height: 1000, updatedAt: 0 }, towns: [], pins: [] },
+        pendingMapPinTarget: null,
         viewMode: 'web',
         searchQuery: '',
         categoryFilter: 'all',
@@ -1455,6 +1659,7 @@
         }
         updateCategoryCounts();
         if (state.viewMode === 'directory') renderDirectory();
+        if (window.D1_MAP && !window.D1_MAP.isDragging()) window.D1_MAP.onStateUpdated();
         updateEmptyOverlay();
         requestRender();
       }
@@ -1469,6 +1674,7 @@
               const validIds = new Set(state.nodes.map(n => n.id));
               state.edges = parsed.edges.map(sanitizeEdge).filter(e => validIds.has(e.source) && validIds.has(e.target));
               state.deleted = pruneDeletedMap(parsed.deleted || {});
+              state.map = window.D1_MAP ? window.D1_MAP.sanitizeMapState(parsed.map, validIds) : state.map;
               return;
             }
           }
@@ -1476,6 +1682,7 @@
         state.nodes = [];
         state.edges = [];
         state.deleted = {};
+        state.map = window.D1_MAP ? window.D1_MAP.createEmptyMapState() : state.map;
         saveToStorage({ sync: false });
       }
 
@@ -2248,10 +2455,15 @@
                 </div>
                 <div class="relative z-10 px-4 pb-3 pt-2 flex items-center justify-between gap-2 border-t border-white/15">
                   <div class="flex flex-wrap gap-1 min-w-0">${tagsHtml}</div>
-                  <button type="button" data-toggle-links-id="${escapeAttr(node.id)}" class="dir-expand-links-btn indigo-control px-2.5 py-1 rounded-lg text-[11px] font-bold text-white shrink-0 flex items-center gap-1">
-                    <span>${escapeHtml(linkCountLabel)}</span>
-                    <span class="dir-expand-chevron text-[9px] leading-none ${isExpanded ? 'is-open' : ''}">▼</span>
-                  </button>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-card-locate-id="${escapeAttr(node.id)}" title="${escapeAttr(t('map.locateOnMap'))}" aria-label="${escapeAttr(t('map.locateOnMap'))}" class="dir-locate-map-btn indigo-control px-2 py-1 rounded-lg text-[11px] font-semibold text-white shrink-0 flex items-center gap-1">
+                      <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+                    </button>
+                    <button type="button" data-toggle-links-id="${escapeAttr(node.id)}" class="dir-expand-links-btn indigo-control px-2.5 py-1 rounded-lg text-[11px] font-bold text-white shrink-0 flex items-center gap-1">
+                      <span>${escapeHtml(linkCountLabel)}</span>
+                      <span class="dir-expand-chevron text-[9px] leading-none ${isExpanded ? 'is-open' : ''}">▼</span>
+                    </button>
+                  </div>
                 </div>
               </div>
               <div class="dir-expand-wrapper relative z-10 ${isExpanded ? 'is-open' : ''}" style="background: linear-gradient(180deg, rgba(20, 23, 66, 0.96) 0%, rgba(11, 13, 43, 0.98) 100%);">
@@ -2261,6 +2473,14 @@
               </div>
             </div>`;
         }).join('');
+
+        grid.querySelectorAll('.dir-locate-map-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-card-locate-id');
+            if (id && window.__d1LocateNodeOnMap) window.__d1LocateNodeOnMap(id);
+          });
+        });
 
         grid.querySelectorAll('.dir-expand-links-btn').forEach(btn => {
           btn.addEventListener('click', (e) => {
@@ -2664,6 +2884,7 @@
         state.selectedEdgeId = null;
         state.inspectorEditMode = false;
         document.getElementById('inspectorDrawer').classList.add('hidden');
+        if (state.viewMode === 'map' && window.D1_MAP) window.D1_MAP.onStateUpdated();
         requestRender();
       }
 
@@ -2797,25 +3018,57 @@
 
         const btnWeb = document.getElementById('btnViewWeb');
         const btnDir = document.getElementById('btnViewDir');
+        const btnMap = document.getElementById('btnViewMap');
         const webSec = document.getElementById('webViewSection');
         const dirSec = document.getElementById('directoryViewSection');
+        const mapSec = document.getElementById('mapViewSection');
+        const activeTabCls = 'px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 indigo-control-active transition';
+        const idleTabCls = 'px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 text-white/80 hover:text-white transition';
 
-        btnWeb.addEventListener('click', () => {
-          state.viewMode = 'web';
-          btnWeb.className = 'px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 indigo-control-active transition';
-          btnDir.className = 'px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 text-white/80 hover:text-white transition';
-          webSec.classList.remove('hidden'); dirSec.classList.add('hidden');
+        function setActiveViewTab(mode) {
+          const prevMode = state.viewMode;
+          state.viewMode = mode;
+          btnWeb.className = mode === 'web' ? activeTabCls : idleTabCls;
+          btnDir.className = mode === 'directory' ? activeTabCls : idleTabCls;
+          if (btnMap) btnMap.className = mode === 'map' ? activeTabCls : idleTabCls;
+          webSec.classList.toggle('hidden', mode !== 'web');
+          dirSec.classList.toggle('hidden', mode !== 'directory');
+          if (mapSec) mapSec.classList.toggle('hidden', mode !== 'map');
+          if (prevMode === 'map' && mode !== 'map' && window.D1_MAP) {
+            window.D1_MAP.deactivate();
+          }
+          if (mode === 'directory') renderDirectory();
+          if (mode === 'map' && window.D1_MAP) {
+            closeInspector();
+            window.D1_MAP.activate();
+          }
           updateEmptyOverlay();
           requestRender();
-        });
+        }
 
-        btnDir.addEventListener('click', () => {
-          state.viewMode = 'directory';
-          btnDir.className = 'px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 indigo-control-active transition';
-          btnWeb.className = 'px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 text-white/80 hover:text-white transition';
-          dirSec.classList.remove('hidden'); webSec.classList.add('hidden');
-          updateEmptyOverlay(); renderDirectory();
-        });
+        function locateNodeFromOtherTab(nodeId) {
+          closeInspector();
+          setActiveViewTab('map');
+          if (window.D1_MAP) {
+            requestAnimationFrame(() => window.D1_MAP.locateNodeOnMap(nodeId));
+          }
+        }
+        window.__d1LocateNodeOnMap = locateNodeFromOtherTab;
+
+        function focusNodeInWeb(nodeId) {
+          setActiveViewTab('web');
+          const node = state.nodes.find(n => n.id === nodeId);
+          if (!node) return;
+          openNodeInspector(nodeId, { editMode: false });
+          const rect = canvas.getBoundingClientRect();
+          const targetScale = Math.max(state.camera.scale, 1.0);
+          animateCameraTo(rect.width * 0.5 - node.x * targetScale, rect.height * 0.5 - node.y * targetScale, targetScale, 320);
+        }
+        window.__d1FocusNodeInWeb = focusNodeInWeb;
+
+        btnWeb.addEventListener('click', () => setActiveViewTab('web'));
+        btnDir.addEventListener('click', () => setActiveViewTab('directory'));
+        if (btnMap) btnMap.addEventListener('click', () => setActiveViewTab('map'));
 
         const searchInput = document.getElementById('searchInput');
         const clearSearchBtn = document.getElementById('clearSearchBtn');
@@ -2823,11 +3076,13 @@
           state.searchQuery = searchInput.value;
           clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
           if (state.viewMode === 'directory') renderDirectory();
+          if (window.D1_MAP) window.D1_MAP.onFiltersChanged();
           requestRender();
         });
         clearSearchBtn.addEventListener('click', () => {
           state.searchQuery = ''; searchInput.value = ''; clearSearchBtn.classList.add('hidden');
           if (state.viewMode === 'directory') renderDirectory();
+          if (window.D1_MAP) window.D1_MAP.onFiltersChanged();
           requestRender();
         });
 
@@ -2842,6 +3097,7 @@
             });
             updateResponsiveFilterBar();
             if (state.viewMode === 'directory') renderDirectory();
+            if (window.D1_MAP) window.D1_MAP.onFiltersChanged();
             requestRender();
           });
         });
@@ -2856,6 +3112,7 @@
                 : 'role-pill px-2 sm:px-2.5 py-0.5 rounded-lg text-[11px] font-medium text-white/85 hover:text-white';
             });
             if (state.viewMode === 'directory') renderDirectory();
+            if (window.D1_MAP) window.D1_MAP.onFiltersChanged();
             requestRender();
           });
         });
@@ -2886,8 +3143,14 @@
         document.getElementById('btnNewEntry').addEventListener('click', openNewEntryModal);
         document.getElementById('btnEmptyAdd').addEventListener('click', openNewEntryModal);
         document.getElementById('btnDirNewEntry').addEventListener('click', openNewEntryModal);
-        document.getElementById('btnCloseNewModal').addEventListener('click', () => document.getElementById('newEntryModal').classList.add('hidden'));
-        document.getElementById('btnCancelNewModal').addEventListener('click', () => document.getElementById('newEntryModal').classList.add('hidden'));
+        document.getElementById('btnCloseNewModal').addEventListener('click', () => {
+          state.pendingMapPinTarget = null;
+          document.getElementById('newEntryModal').classList.add('hidden');
+        });
+        document.getElementById('btnCancelNewModal').addEventListener('click', () => {
+          state.pendingMapPinTarget = null;
+          document.getElementById('newEntryModal').classList.add('hidden');
+        });
 
         document.getElementById('newCatSelect').addEventListener('change', (e) => {
           document.getElementById('newRoleWrapper').classList.toggle('hidden', e.target.value !== 'person');
@@ -2913,10 +3176,17 @@
           });
 
           state.nodes.push(created);
+          const mapTarget = state.pendingMapPinTarget;
+          state.pendingMapPinTarget = null;
+          if (mapTarget && window.D1_MAP) {
+            window.D1_MAP.handleNewNodePinned(created.id, mapTarget);
+          }
           wakeSimulation();
           saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
           document.getElementById('newEntryModal').classList.add('hidden');
-          openNodeInspector(created.id, { editMode: false });
+          if (state.viewMode !== 'map') {
+            openNodeInspector(created.id, { editMode: false });
+          }
           showToast(t('toast.addedEntry', { name: created.name }));
         });
 
@@ -2987,6 +3257,10 @@
               const now = Date.now();
               state.nodes.forEach(n => recordDeleted(n.id));
               state.edges.forEach(ed => recordDeleted(ed.id));
+              if (state.map) {
+                (state.map.towns || []).forEach(tw => recordDeleted(tw.id));
+                (state.map.pins || []).forEach(pn => recordDeleted(pn.id));
+              }
               state.nodes = parsed.nodes.map(n => ({ ...sanitizeNode(n), updatedAt: now }));
               const validIds = new Set(state.nodes.map(n => n.id));
               state.edges = parsed.edges
@@ -2994,17 +3268,47 @@
                 .filter(ed => validIds.has(ed.source) && validIds.has(ed.target));
               state.nodes.forEach(n => { delete state.deleted[n.id]; });
               state.edges.forEach(ed => { delete state.deleted[ed.id]; });
+
+              let importedAssetWarn = false;
+              if (window.D1_MAP) {
+                if (parsed.map && typeof parsed.map === 'object') {
+                  const cleanMap = window.D1_MAP.sanitizeMapState(parsed.map, validIds);
+                  cleanMap.world.updatedAt = now;
+                  cleanMap.towns.forEach(tw => { tw.updatedAt = now; delete state.deleted[tw.id]; });
+                  cleanMap.pins.forEach(pn => { pn.updatedAt = now; delete state.deleted[pn.id]; });
+                  state.map = cleanMap;
+                  if (
+                    cleanMap.world.assetType === 'local' ||
+                    cleanMap.world.assetType === 'r2' ||
+                    cleanMap.towns.some(tw => tw.assetType === 'local' || tw.assetType === 'r2')
+                  ) {
+                    importedAssetWarn = true;
+                  }
+                } else {
+                  state.map = window.D1_MAP.createEmptyMapState();
+                  state.map.world.updatedAt = now;
+                }
+              }
+
               closeInspector();
               wakeSimulation();
               saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
               fitAndRecenterCamera(false);
-              showToast(t('toast.imported', { count: state.nodes.length }));
+              showToast(importedAssetWarn ? t('map.importAssetWarn') : t('toast.imported', { count: state.nodes.length }));
             } catch (_) { showToast(t('toast.importFailed')); }
           };
           reader.readAsText(file);
           e.target.value = '';
         });
 
+        window.__d1OpenNewEntryAtMapTarget = (target) => {
+          state.pendingMapPinTarget = target;
+          openNewEntryModal();
+        };
+
+        document.getElementById('btnInspectorLocateMap')?.addEventListener('click', () => {
+          if (state.selectedNodeId) locateNodeFromOtherTab(state.selectedNodeId);
+        });
         document.getElementById('btnCloseInspector').addEventListener('click', closeInspector);
         document.getElementById('btnEnterModifyMode').addEventListener('click', () => setNodeInspectorEditMode(true));
         document.getElementById('btnDoneModify').addEventListener('click', () => setNodeInspectorEditMode(false));
@@ -3204,6 +3508,19 @@
             state.edges.forEach(ed => {
               if (ed.source === node.id || ed.target === node.id) recordDeleted(ed.id);
             });
+            if (state.map) {
+              (state.map.pins || []).forEach(pn => {
+                if (pn.nodeId === node.id) recordDeleted(pn.id);
+              });
+              state.map.pins = (state.map.pins || []).filter(pn => pn.nodeId !== node.id);
+              const nowTs = Date.now();
+              (state.map.towns || []).forEach(tw => {
+                if (tw.linkedPlaceNodeId === node.id) {
+                  tw.linkedPlaceNodeId = '';
+                  tw.updatedAt = nowTs;
+                }
+              });
+            }
             state.nodes = state.nodes.filter(n => n.id !== node.id);
             state.edges = state.edges.filter(ed => ed.source !== node.id && ed.target !== node.id);
             closeInspector();
@@ -3415,6 +3732,7 @@
           state.nodes.forEach(n => computeNodeMetrics(n));
           updateResponsiveFilterBar();
           if (state.viewMode === 'directory') renderDirectory();
+          if (window.D1_MAP) window.D1_MAP.onLangChange();
           if (state.selectedNodeId) {
             openNodeInspector(state.selectedNodeId, { preserveFocus: true, editMode: state.inspectorEditMode });
           } else if (state.selectedEdgeId) {
@@ -3435,6 +3753,7 @@
           catBar.querySelectorAll('.cat-label').forEach(el => el.classList.add('hidden'));
           catBar.querySelectorAll('.cat-pill').forEach(btn => { btn.classList.remove('px-2.5'); btn.classList.add('px-2'); });
         }
+        if (window.D1_MAP) window.D1_MAP.onResize();
         requestRender();
       }
 
@@ -3458,6 +3777,8 @@
             state.renderRequested = false;
             renderCanvas(now);
           }
+        } else if (state.viewMode === 'map' && window.D1_MAP) {
+          window.D1_MAP.renderFrame(now);
         }
         requestAnimationFrame(mainLoop);
       }
@@ -3469,6 +3790,32 @@
         updateCategoryCounts();
         updateEmptyOverlay();
         bindEventListeners();
+
+        if (window.D1_MAP) {
+          window.D1_MAP.init({
+            getState: () => state,
+            getRoomCode: () => ROOM_CODE,
+            buildApiHeaders,
+            saveToStorage,
+            recordDeleted,
+            nodeMatchesFilters,
+            getCategoryColor: (cat) => (CATEGORIES[cat] || CATEGORIES.person).color,
+            getCategoryLabel,
+            getCategorySingular,
+            getToneStyle: (tone) => TONES[tone] || TONES.neutral,
+            t,
+            showToast,
+            showConfirmDialog,
+            openFullInspector: (nodeId) => openNodeInspector(nodeId, { editMode: false }),
+            focusNodeInWeb: (nodeId) => { if (window.__d1FocusNodeInWeb) window.__d1FocusNodeInWeb(nodeId); },
+            openNewEntryAtMapTarget: (target) => { if (window.__d1OpenNewEntryAtMapTarget) window.__d1OpenNewEntryAtMapTarget(target); },
+            drawCategoryIcon: drawWhiteCategoryIcon,
+            escapeHtml,
+            escapeAttr,
+            markUserActive
+          });
+        }
+
         updateResponsiveFilterBar();
         window.addEventListener('resize', updateResponsiveFilterBar);
 
