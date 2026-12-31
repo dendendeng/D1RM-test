@@ -146,7 +146,7 @@
       'insp.tagsPlaceholder': 'e.g. Party, Oakhaven, Arc 1, Relic',
       'insp.notesLabel': 'Notes & Lore',
       'insp.notesPlaceholder': 'Motivations, secrets, stat notes, plot hooks...',
-      'insp.connections': 'Connections',
+      'insp.connections': 'Linked',
       'insp.noConnections': 'No connections yet. Use Quick Link below to connect this entry.',
       'insp.edit': 'Edit',
       'insp.editLinkTitle': 'Edit Link',
@@ -155,7 +155,7 @@
       'insp.quickExisting': 'Existing Entity',
       'insp.quickNew': 'Create & Link',
       'insp.noOtherEntries': 'No other entries yet',
-      'insp.quickNewPlaceholder': 'New entity name (max 24)...',
+      'insp.quickNewPlaceholder': 'New entity name...',
       'insp.quickLabelPlaceholder': 'e.g. In Search Of, Allied',
       'insp.quickLinkBtn': '+ Quick Link',
       'insp.cardBgTitle': 'Custom Card Background',
@@ -260,7 +260,6 @@
       'map.playMode': 'Play',
       'map.editMaps': 'Edit Maps',
       'map.movePins': 'Move Pins',
-      'map.showAllLinks': 'Links',
       'map.newPin': 'New Pin',
       'map.blueprint': 'Blueprint',
       'map.worldOverview': 'World Overview',
@@ -295,7 +294,7 @@
       'map.locateOnMap': 'Locate on Map',
       'map.notPlacedYet': '"{name}" is not pinned on the map yet — click Place to drop it.',
       'map.pinnedCount': '{count} pinned',
-      'map.linkedEntriesTitle': 'Linked Entries',
+      'map.linkedEntriesTitle': 'Linked',
       'map.alreadyPinned': 'Pinned',
       'map.clickToZoomTown': 'Click to zoom in',
       'map.pinsHere': '{count} pins',
@@ -402,7 +401,11 @@
       'map.hideZoom': 'Hide Zoom',
       'map.showZoom': 'Zoom',
       'map.hideSidebar': 'Hide Panel',
-      'map.showSidebar': 'Info & Quests'
+      'map.showSidebar': 'Info & Quests',
+      'map.townMapBadge': 'Town Map',
+      'map.townNoPlaceHint': 'Assign a Place in Edit Maps mode to show full town lore and links here.',
+      'map.backToLayerSettings': '← Layer Settings',
+      'map.placeOnMapBtn': '+ Place on Map'
     },
 
     'zh-Hant': {
@@ -555,7 +558,7 @@
       'insp.quickExisting': '現有條目',
       'insp.quickNew': '建立並連結',
       'insp.noOtherEntries': '尚無其他條目',
-      'insp.quickNewPlaceholder': '新條目名稱（最多24字）...',
+      'insp.quickNewPlaceholder': '新條目名稱...',
       'insp.quickLabelPlaceholder': '例如：尋找中、同盟',
       'insp.quickLinkBtn': '+ 快速連結',
       'insp.cardBgTitle': '自訂卡片背景',
@@ -660,7 +663,6 @@
       'map.playMode': '遊玩',
       'map.editMaps': '編輯地圖',
       'map.movePins': '移動標記',
-      'map.showAllLinks': '連線',
       'map.newPin': '新增標記',
       'map.blueprint': '藍圖清單',
       'map.worldOverview': '世界總覽',
@@ -695,7 +697,7 @@
       'map.locateOnMap': '在地圖定位',
       'map.notPlacedYet': '「{name}」尚未放置在地圖上，點選「放置」即可釘上。',
       'map.pinnedCount': '已釘 {count} 個',
-      'map.linkedEntriesTitle': '相關聯條目',
+      'map.linkedEntriesTitle': '關聯',
       'map.alreadyPinned': '已放置',
       'map.clickToZoomTown': '點擊放大進入',
       'map.pinsHere': '{count} 個標記',
@@ -802,7 +804,11 @@
       'map.hideZoom': '隱藏縮放',
       'map.showZoom': '縮放',
       'map.hideSidebar': '隱藏側欄',
-      'map.showSidebar': '詳情與任務'
+      'map.showSidebar': '詳情與任務',
+      'map.townMapBadge': '城鎮地圖',
+      'map.townNoPlaceHint': '在「編輯地圖」模式中指派一個地點條目，即可在此檢視城鎮背景與關聯。',
+      'map.backToLayerSettings': '← 圖層設定',
+      'map.placeOnMapBtn': '+ 放置到地圖'
     }
   };
 

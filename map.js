@@ -8,6 +8,7 @@
   const MAX_OPTIMIZE_DIM = 4096;
   const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
   const MAX_FEATHER_BAKE_DIM = 2048;
+  const MAX_EDGE_FEATHER = 0.80;
   const IDB_NAME = 'dnd_yi_map_assets_v1';
   const IDB_STORE = 'assets';
   const DEBOUNCE_EDIT_MS = 1500;
@@ -129,7 +130,7 @@
       height,
       rotation: Number.isFinite(Number(raw.rotation)) ? Number(raw.rotation) : 0,
       editOpacity: clamp(Number.isFinite(Number(raw.editOpacity)) ? Number(raw.editOpacity) : 0.85, 0.2, 1),
-      edgeFeather: clamp(Number.isFinite(Number(raw.edgeFeather)) ? Number(raw.edgeFeather) : 0.12, 0, 0.35),
+      edgeFeather: clamp(Number.isFinite(Number(raw.edgeFeather)) ? Number(raw.edgeFeather) : 0.18, 0, MAX_EDGE_FEATHER),
       revealThreshold: clamp(Number.isFinite(Number(raw.revealThreshold)) ? Number(raw.revealThreshold) : 0, 0, 600),
       zIndex: Number.isFinite(Number(raw.zIndex)) ? Math.round(Number(raw.zIndex)) : 0,
       updatedAt: Number(raw.updatedAt) || 1
@@ -469,7 +470,6 @@
     active: false,
     mode: 'play', // 'play' | 'edit'
     movePins: false,
-    showAllLinks: false,
     blueprintOpen: false,
     blueprintTab: 'unplaced', // 'unplaced' | 'placed'
     bpCatFilter: 'all',
@@ -477,9 +477,15 @@
     zoomCollapsed: false,
     sidebarOpen: true,
     sidebarTab: 'missions', // 'details' | 'missions'
+    overlayHidden: false,
     selectedTownId: null,
     selectedPinId: null,
     selectedClusterPinIds: [],
+    selectedNodeDetailId: null,
+    activeTownDetailId: null,
+    autoDetectedTownId: null,
+    dismissedTownDetailId: null,
+    detailReturnToTownEditId: null,
     hoveredPinId: null,
     hoveredTownBadgeId: null,
     placingNodeId: null,
@@ -883,7 +889,7 @@
   }
 
   function getFeatheredTownCanvas(town, img) {
-    const feather = clamp(town.edgeFeather || 0, 0, 0.35);
+    const feather = clamp(town.edgeFeather || 0, 0, MAX_EDGE_FEATHER);
     if (feather <= 0.005) return img;
     const key = `${town.id}|${img.src}|${feather.toFixed(3)}`;
     if (featherCache.has(key)) return featherCache.get(key);
@@ -893,7 +899,8 @@
     const scale = Math.min(1, MAX_FEATHER_BAKE_DIM / Math.max(srcW, srcH));
     const cw = Math.max(2, Math.round(srcW * scale));
     const ch = Math.max(2, Math.round(srcH * scale));
-    const edge = Math.max(2, feather * Math.min(cw, ch));
+    const edgeX = Math.max(2, feather * (cw * 0.5));
+    const edgeY = Math.max(2, feather * (ch * 0.5));
 
     const off = document.createElement('canvas');
     off.width = cw;
@@ -902,31 +909,42 @@
     octx.drawImage(img, 0, 0, cw, ch);
     octx.globalCompositeOperation = 'destination-in';
 
+    const addEasedIn = (grad) => {
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.25, 'rgba(0,0,0,0.22)');
+      grad.addColorStop(0.55, 'rgba(0,0,0,0.68)');
+      grad.addColorStop(0.82, 'rgba(0,0,0,0.94)');
+      grad.addColorStop(1, 'rgba(0,0,0,1)');
+    };
+    const addEasedOut = (grad) => {
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(0.18, 'rgba(0,0,0,0.94)');
+      grad.addColorStop(0.45, 'rgba(0,0,0,0.68)');
+      grad.addColorStop(0.75, 'rgba(0,0,0,0.22)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+    };
+
     // Left edge
-    let g = octx.createLinearGradient(0, 0, edge, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,1)');
+    let g = octx.createLinearGradient(0, 0, edgeX, 0);
+    addEasedIn(g);
     octx.fillStyle = g;
     octx.fillRect(0, 0, cw, ch);
 
     // Right edge
-    g = octx.createLinearGradient(cw - edge, 0, cw, 0);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    g = octx.createLinearGradient(cw - edgeX, 0, cw, 0);
+    addEasedOut(g);
     octx.fillStyle = g;
     octx.fillRect(0, 0, cw, ch);
 
     // Top edge
-    g = octx.createLinearGradient(0, 0, 0, edge);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,1)');
+    g = octx.createLinearGradient(0, 0, 0, edgeY);
+    addEasedIn(g);
     octx.fillStyle = g;
     octx.fillRect(0, 0, cw, ch);
 
     // Bottom edge
-    g = octx.createLinearGradient(0, ch - edge, 0, ch);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    g = octx.createLinearGradient(0, ch - edgeY, 0, ch);
+    addEasedOut(g);
     octx.fillStyle = g;
     octx.fillRect(0, 0, cw, ch);
 
@@ -1029,6 +1047,15 @@
     return getMapState().pins.filter(p => p.nodeId === nodeId);
   }
 
+  function getAssignedTownPlaceIds() {
+    return new Set(getMapState().towns.map(t => t.linkedPlaceNodeId).filter(Boolean));
+  }
+
+  function getTownForPlaceNode(placeNodeId) {
+    if (!placeNodeId) return null;
+    return getMapState().towns.find(t => t.linkedPlaceNodeId === placeNodeId) || null;
+  }
+
   function getLinkedNodeIds(placeNodeId) {
     if (!placeNodeId) return [];
     const st = bridge.getState();
@@ -1108,8 +1135,9 @@
   function pinLinkedEntriesNearby(anchorPlaceNodeId, townId = '') {
     const ms = getMapState();
     const pinnedIds = new Set(ms.pins.map(p => p.nodeId));
+    const assignedTownPlaceIds = getAssignedTownPlaceIds();
     const linked = getLinkedNodeIds(anchorPlaceNodeId)
-      .filter(nid => !pinnedIds.has(nid))
+      .filter(nid => !pinnedIds.has(nid) && !assignedTownPlaceIds.has(nid))
       .map(getNodeById)
       .filter(Boolean);
     if (linked.length === 0) return 0;
@@ -1164,6 +1192,7 @@
   }
 
   function pinSingleLinkedNearby(anchorPlaceNodeId, targetNodeId, townId = '') {
+    if (getAssignedTownPlaceIds().has(targetNodeId)) return null;
     const ms = getMapState();
     const placePin = ms.pins.find(p => p.nodeId === anchorPlaceNodeId);
     const town = townId ? ms.towns.find(t => t.id === townId) : ms.towns.find(t => t.linkedPlaceNodeId === anchorPlaceNodeId);
@@ -1283,27 +1312,32 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 6b. Cloud Transition Sprites, Pin Clustering & Lock Badge
+  // 6b. Cloud Transition Sprites & Pin Clustering
   // ---------------------------------------------------------------------------
   let cloudSprites = null;
   function getCloudSprites() {
     if (cloudSprites) return cloudSprites;
     const makePuff = (seed, rCol, gCol, bCol) => {
       const c = document.createElement('canvas');
-      c.width = 180;
-      c.height = 180;
+      c.width = 256;
+      c.height = 256;
       const g = c.getContext('2d');
       const lobes = [
-        [90, 90, 62, 0.55],
-        [62 + (seed % 9), 96, 46, 0.42],
-        [118 - (seed % 7), 92, 48, 0.44],
-        [84, 68 + (seed % 6), 44, 0.36],
-        [102, 112, 40, 0.32]
+        [128, 128, 88, 0.68],
+        [82 + (seed % 11), 136, 66, 0.56],
+        [172 - (seed % 9), 132, 68, 0.58],
+        [112, 92 + (seed % 8), 62, 0.50],
+        [148, 98 - (seed % 7), 58, 0.46],
+        [96, 160, 56, 0.44],
+        [156, 158, 54, 0.42],
+        [62, 118 + (seed % 10), 46, 0.34],
+        [192, 118 - (seed % 9), 44, 0.32]
       ];
       lobes.forEach(([lx, ly, lr, alpha]) => {
         const grad = g.createRadialGradient(lx, ly, 4, lx, ly, lr);
         grad.addColorStop(0, `rgba(${rCol}, ${gCol}, ${bCol}, ${alpha})`);
-        grad.addColorStop(0.55, `rgba(${rCol}, ${gCol}, ${bCol}, ${(alpha * 0.42).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(${rCol}, ${gCol}, ${bCol}, ${(alpha * 0.58).toFixed(3)})`);
+        grad.addColorStop(0.76, `rgba(${rCol}, ${gCol}, ${bCol}, ${(alpha * 0.22).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${rCol}, ${gCol}, ${bCol}, 0)`);
         g.fillStyle = grad;
         g.beginPath();
@@ -1313,9 +1347,10 @@
       return c;
     };
     cloudSprites = [
-      makePuff(3, 198, 208, 245),
-      makePuff(7, 165, 178, 232),
-      makePuff(11, 224, 228, 252)
+      makePuff(3, 236, 240, 255),
+      makePuff(7, 206, 216, 250),
+      makePuff(11, 166, 180, 235),
+      makePuff(17, 120, 136, 204)
     ];
     return cloudSprites;
   }
@@ -1428,59 +1463,95 @@
     c.restore();
   }
 
-  function drawLockBadge(c, sx, sy, radius) {
-    const bx = sx + radius * 0.68;
-    const by = sy + radius * 0.58;
-    c.save();
-    c.beginPath();
-    c.arc(bx, by, 8.5, 0, Math.PI * 2);
-    c.fillStyle = '#0b0d2b';
-    c.fill();
-    c.lineWidth = 1.6;
-    c.strokeStyle = '#ffd166';
-    c.stroke();
-
-    c.strokeStyle = '#ffd166';
-    c.fillStyle = '#ffd166';
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(bx, by - 1.6, 2.3, Math.PI, 0, false);
-    c.stroke();
-    drawRoundedRect(c, bx - 3.6, by - 1.2, 7.2, 5.2, 1.2);
-    c.fill();
-    c.restore();
-  }
-
-  function drawCloudTransitionOverlay(c, rect, maxTownReveal, focusScreenX, focusScreenY) {
+  function drawCloudTransitionOverlay(c, rect, maxTownReveal, focusScreenX, focusScreenY, townScreenSpan) {
     if (maxTownReveal <= 0.01) return;
-    // Smooth dark-indigo cloud mist veil hiding blurry stretched World Map pixels
-    const mistAlpha = smoothstep(0.12, 0.82, maxTownReveal) * 0.94;
+    const rev = clamp(maxTownReveal, 0, 1);
+
+    // Softer twilight mist veil hiding stretched World Map pixels without going pitch-black early
+    const mistAlpha = smoothstep(0.16, 0.88, rev) * 0.88;
     if (mistAlpha > 0.01) {
       c.save();
-      c.fillStyle = `rgba(11, 13, 43, ${mistAlpha.toFixed(3)})`;
+      c.fillStyle = `rgba(14, 18, 52, ${mistAlpha.toFixed(3)})`;
+      c.fillRect(0, 0, rect.width, rect.height);
+      c.restore();
+    }
+
+    // Luminous mid-zoom cloud-sea wash so manual mid-zoom feels cloudy instead of dark
+    const cloudWashAlpha = Math.sin(rev * Math.PI) * 0.36;
+    if (cloudWashAlpha > 0.01) {
+      c.save();
+      c.fillStyle = `rgba(182, 198, 246, ${cloudWashAlpha.toFixed(3)})`;
       c.fillRect(0, 0, rect.width, rect.height);
       c.restore();
     }
 
     if (prefersReducedMotion()) return;
-    const puffPeak = Math.sin(clamp(maxTownReveal, 0, 1) * Math.PI);
-    const puffAlpha = puffPeak * 0.82;
-    if (puffAlpha <= 0.02) return;
+    const sprites = getCloudSprites();
+    const diag = Math.hypot(rect.width, rect.height);
+    const maxDim = Math.max(rect.width, rect.height);
+
+    // Layer 1: Dense mid-zoom cloud deck (24 puffs) parting radially around emerging town
+    const midDeckAlpha = Math.pow(Math.sin(rev * Math.PI), 0.72) * 0.92;
+    if (midDeckAlpha > 0.02) {
+      const count = 24;
+      c.save();
+      for (let i = 0; i < count; i++) {
+        const sprite = sprites[i % sprites.length];
+        const ring = i % 3; // inner, mid, outer
+        const angle = (i / count) * Math.PI * 2 + ring * 0.38;
+        const baseDist = (ring === 0 ? 0.03 : (ring === 1 ? 0.14 : 0.25)) * diag + ((i * 19) % 7) * 0.012 * diag;
+        const travel = smoothstep(0.0, 1.0, rev) * (0.20 + ring * 0.11 + (i % 4) * 0.04) * diag;
+        const dist = baseDist + travel;
+        const px = focusScreenX + Math.cos(angle) * dist;
+        const py = focusScreenY + Math.sin(angle) * dist * 0.80;
+        const size = (0.34 + ring * 0.09 + rev * 0.26 + (i % 3) * 0.05) * maxDim;
+        c.globalAlpha = midDeckAlpha * (0.56 + (i % 3) * 0.14);
+        c.drawImage(sprite, px - size * 0.5, py - size * 0.5, size, size);
+      }
+      c.restore();
+    }
+
+    // Layer 2: Persistent soft perimeter cloud bed (14 puffs) framing the feathered town edges
+    const bedAlpha = smoothstep(0.30, 0.85, rev) * 0.56;
+    if (bedAlpha > 0.02) {
+      const count = 14;
+      const bedRadius = Math.max((townScreenSpan || 0) * 0.52, diag * 0.28);
+      c.save();
+      for (let i = 0; i < count; i++) {
+        const sprite = sprites[(i + 1) % sprites.length];
+        const angle = (i / count) * Math.PI * 2 + 0.17;
+        const wobble = 0.90 + ((i * 31) % 5) * 0.07;
+        const dist = bedRadius * wobble;
+        const px = focusScreenX + Math.cos(angle) * dist;
+        const py = focusScreenY + Math.sin(angle) * dist * 0.86;
+        const size = (0.42 + (i % 3) * 0.10) * maxDim;
+        c.globalAlpha = bedAlpha * (0.52 + (i % 2) * 0.18);
+        c.drawImage(sprite, px - size * 0.5, py - size * 0.5, size, size);
+      }
+      c.restore();
+    }
+  }
+
+  function drawCloudForegroundWisps(c, rect, maxTownReveal, focusScreenX, focusScreenY) {
+    if (prefersReducedMotion()) return;
+    if (maxTownReveal <= 0.08 || maxTownReveal >= 0.84) return;
+    const t = clamp((maxTownReveal - 0.08) / 0.76, 0, 1);
+    const alpha = Math.sin(t * Math.PI) * 0.52;
+    if (alpha <= 0.02) return;
 
     const sprites = getCloudSprites();
     const diag = Math.hypot(rect.width, rect.height);
-    const count = 14;
+    const maxDim = Math.max(rect.width, rect.height);
+    const count = 10;
     c.save();
     for (let i = 0; i < count; i++) {
-      const sprite = sprites[i % sprites.length];
-      const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.22;
-      const baseDist = (0.04 + (i % 4) * 0.065) * diag;
-      const travel = smoothstep(0.0, 1.0, maxTownReveal) * (0.28 + (i % 5) * 0.07) * diag;
-      const dist = baseDist + travel;
+      const sprite = sprites[(i + 2) % sprites.length];
+      const angle = (i / count) * Math.PI * 2 + 0.31;
+      const dist = (0.04 + t * (0.42 + (i % 3) * 0.09)) * diag;
       const px = focusScreenX + Math.cos(angle) * dist;
-      const py = focusScreenY + Math.sin(angle) * dist * 0.82;
-      const size = (0.28 + maxTownReveal * 0.44 + (i % 3) * 0.08) * Math.max(rect.width, rect.height);
-      c.globalAlpha = puffAlpha * (0.58 + (i % 3) * 0.14);
+      const py = focusScreenY + Math.sin(angle) * dist * 0.78;
+      const size = (0.30 + t * 0.38 + (i % 2) * 0.08) * maxDim;
+      c.globalAlpha = alpha * (0.55 + (i % 3) * 0.15);
       c.drawImage(sprite, px - size * 0.5, py - size * 0.5, size, size);
     }
     c.restore();
@@ -1573,6 +1644,7 @@
     let maxTownReveal = 0;
     let cloudFocusX = rect.width * 0.5;
     let cloudFocusY = rect.height * 0.5;
+    let cloudTownScreenSpan = Math.min(rect.width, rect.height) * 0.5;
     sortedTowns.forEach(t => {
       const rev = getTownReveal(t);
       townRevealMap.set(t.id, rev);
@@ -1590,6 +1662,7 @@
           const midS = worldToScreen(r.cx, r.cy);
           cloudFocusX = midS.x;
           cloudFocusY = midS.y;
+          cloudTownScreenSpan = Math.max(brS.x - tlS.x, brS.y - tlS.y);
         }
       }
     });
@@ -1631,9 +1704,9 @@
     }
     ctx.restore();
 
-    // 1b. Zooming Through Clouds Mist Veil & Parting Cloud Puffs (Play Mode only)
+    // 1b. Zooming Through Clouds Sea & Perimeter Cloud Bed (Play Mode only)
     if (ui.mode === 'play' && maxTownReveal > 0.01) {
-      drawCloudTransitionOverlay(ctx, rect, maxTownReveal, cloudFocusX, cloudFocusY);
+      drawCloudTransitionOverlay(ctx, rect, maxTownReveal, cloudFocusX, cloudFocusY, cloudTownScreenSpan);
     }
 
     // 2. Town Map Overlays
@@ -1662,7 +1735,7 @@
       ctx.globalAlpha = drawAlpha;
 
       if (townRes.status === 'ready' && townRes.img) {
-        const drawable = ui.mode === 'edit' ? townRes.img : getFeatheredTownCanvas(town, townRes.img);
+        const drawable = getFeatheredTownCanvas(town, townRes.img);
         ctx.drawImage(drawable, -r.tw * 0.5, -r.th * 0.5, r.tw, r.th);
       } else {
         ctx.fillStyle = townRes.status === 'error' ? 'rgba(255, 59, 127, 0.25)' : 'rgba(45, 51, 130, 0.45)';
@@ -1681,6 +1754,11 @@
       ctx.restore();
     }
     ctx.restore();
+
+    // 2b. Mid-Zoom Parting Foreground Cloud Wisps (Play Mode only, completely clear by reveal >= 0.84)
+    if (ui.mode === 'play' && maxTownReveal > 0.08 && maxTownReveal < 0.84) {
+      drawCloudForegroundWisps(ctx, rect, maxTownReveal, cloudFocusX, cloudFocusY);
+    }
 
     // 3. Screen-space Edit Handles for Selected Town
     if (ui.mode === 'edit' && ui.selectedTownId) {
@@ -1743,7 +1821,6 @@
     const searchQ = (bridge.getState().searchQuery || '').trim().toLowerCase();
     const visiblePinInfos = [];
     const pinById = new Map();
-    const nodePinsScreen = new Map();
 
     for (const pin of ms.pins) {
       const node = getNodeById(pin.nodeId);
@@ -1765,69 +1842,7 @@
       pinById.set(pin.id, info);
       if (alpha > 0.03) {
         visiblePinInfos.push(info);
-        if (!nodePinsScreen.has(node.id)) nodePinsScreen.set(node.id, []);
-        nodePinsScreen.get(node.id).push(info);
       }
-    }
-
-    // 4. Web Relationship Arcs (selected pin OR Show All Links)
-    const selectedPinInfo = ui.selectedPinId ? pinById.get(ui.selectedPinId) : null;
-    if (selectedPinInfo || ui.showAllLinks) {
-      const edges = bridge.getState().edges;
-      ctx.save();
-      for (const edge of edges) {
-        const involvesSelected = selectedPinInfo && (edge.source === selectedPinInfo.node.id || edge.target === selectedPinInfo.node.id);
-        if (!ui.showAllLinks && !involvesSelected) continue;
-
-        const srcInfos = nodePinsScreen.get(edge.source) || [];
-        const tgtInfos = nodePinsScreen.get(edge.target) || [];
-        if (srcInfos.length === 0 || tgtInfos.length === 0) continue;
-
-        const tone = bridge.getToneStyle(edge.tone);
-        const aInfo = involvesSelected && selectedPinInfo.node.id === edge.source ? selectedPinInfo : srcInfos[0];
-        const bInfo = involvesSelected && selectedPinInfo.node.id === edge.target ? selectedPinInfo : tgtInfos[0];
-
-        const dx = bInfo.sx - aInfo.sx;
-        const dy = bInfo.sy - aInfo.sy;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 10) continue;
-
-        const nx = -dy / dist;
-        const ny = dx / dist;
-        const curve = Math.min(85, Math.max(18, dist * 0.16));
-        const mx = (aInfo.sx + bInfo.sx) * 0.5 + nx * curve;
-        const my = (aInfo.sy + bInfo.sy) * 0.5 + ny * curve;
-
-        ctx.beginPath();
-        ctx.moveTo(aInfo.sx, aInfo.sy);
-        ctx.quadraticCurveTo(mx, my, bInfo.sx, bInfo.sy);
-        ctx.strokeStyle = tone.stroke;
-        ctx.lineWidth = involvesSelected ? 2.6 : 1.5;
-        ctx.globalAlpha = involvesSelected ? 0.92 : 0.42;
-        if (tone.dashed) ctx.setLineDash([6, 5]);
-        else ctx.setLineDash([]);
-        ctx.stroke();
-
-        if (involvesSelected && edge.label) {
-          ctx.setLineDash([]);
-          const lx = 0.25 * aInfo.sx + 0.5 * mx + 0.25 * bInfo.sx;
-          const ly = 0.25 * aInfo.sy + 0.5 * my + 0.25 * bInfo.sy;
-          ctx.font = '600 10px Inter, sans-serif';
-          const tw = ctx.measureText(edge.label).width + 12;
-          ctx.globalAlpha = 0.96;
-          drawRoundedRect(ctx, lx - tw * 0.5, ly - 9, tw, 18, 9);
-          ctx.fillStyle = '#0b0d2b';
-          ctx.fill();
-          ctx.strokeStyle = tone.stroke;
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(edge.label, lx, ly);
-        }
-      }
-      ctx.restore();
     }
 
     // 5. Town Summary Badges (Play Mode only when zoomed out)
@@ -2041,10 +2056,6 @@
         ctx.restore();
       }
 
-      if (pin.locked && (ui.mode === 'edit' || ui.movePins || isSelected)) {
-        drawLockBadge(ctx, sx, sy, radius);
-      }
-
       ctx.restore();
       ui.pinHits.push({ kind: 'pin', pinId: pin.id, sx, sy, radius: radius + 6 });
     }
@@ -2081,11 +2092,20 @@
         : (it.pin.id === ui.hoveredPinId);
       const node = isCluster ? it.rep.node : it.node;
       const radius = isCluster ? 28 : (isSelected ? 27 : (it.isPlayer ? 25 : 22));
-      const label = isCluster ? `${node.name} +${it.members.length - 1}` : (node.name || '');
+      const rawLabel = isCluster ? `${node.name} +${it.members.length - 1}` : (node.name || '');
 
       ctx.save();
       ctx.font = '700 10.5px Inter, sans-serif';
-      const lw = Math.min(176, ctx.measureText(label).width + 14);
+      const maxLabelW = node.category === 'mission' ? 250 : 176;
+      const maxTextW = maxLabelW - 14;
+      let label = rawLabel;
+      if (ctx.measureText(label).width > maxTextW) {
+        while (label.length > 1 && ctx.measureText(label + '…').width > maxTextW) {
+          label = label.slice(0, -1);
+        }
+        label = label.trimEnd() + '…';
+      }
+      const lw = Math.min(maxLabelW, ctx.measureText(label).width + 14);
       const lh = 19;
       const lx = it.sx - lw * 0.5;
       const ly = it.sy - radius - lh - 7;
@@ -2104,7 +2124,7 @@
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, it.sx, ly + lh * 0.5 + 0.5, lw - 10);
+        ctx.fillText(label, it.sx, ly + lh * 0.5 + 0.5, maxTextW);
       }
       ctx.restore();
     }
@@ -2113,6 +2133,29 @@
     const emptyEl = document.getElementById('mapEmptyOverlay');
     if (emptyEl) {
       emptyEl.classList.toggle('hidden', hasWorldAsset || ms.towns.length > 0 || ms.pins.length > 0 || ui.mode === 'edit');
+    }
+
+    // 9. Play Mode Auto-Show Town Details on zoom transition (never thrash per frame)
+    if (ui.mode === 'play') {
+      const zoomedTown = getZoomedInTown();
+      if (zoomedTown && zoomedTown.id !== ui.autoDetectedTownId) {
+        ui.autoDetectedTownId = zoomedTown.id;
+        if (!ui.selectedPinId && ui.selectedClusterPinIds.length === 0 && !ui.selectedNodeDetailId && ui.dismissedTownDetailId !== zoomedTown.id) {
+          ui.activeTownDetailId = zoomedTown.id;
+          ui.sidebarTab = 'details';
+          if (window.innerWidth >= 640) ui.sidebarOpen = true;
+          renderRightSidebar(true);
+        }
+        renderTownSwitcher();
+      } else if (!zoomedTown && ui.autoDetectedTownId) {
+        ui.autoDetectedTownId = null;
+        ui.dismissedTownDetailId = null;
+        if (!ui.cameraAnim && ui.activeTownDetailId) {
+          ui.activeTownDetailId = null;
+          renderRightSidebar(true);
+        }
+        renderTownSwitcher();
+      }
     }
   }
 
@@ -2341,6 +2384,9 @@
         exitPlacementMode();
         if (created && node) {
           ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+          ui.activeTownDetailId = null;
+          ui.detailReturnToTownEditId = null;
           ui.sidebarTab = 'details';
           ui.sidebarOpen = true;
           bridge.showToast(bridge.t('map.pinnedToast', { name: node.name }));
@@ -2381,6 +2427,8 @@
         }
         ui.selectedPinId = pid;
         ui.selectedClusterPinIds = [];
+        ui.selectedNodeDetailId = null;
+        ui.detailReturnToTownEditId = null;
         ui.sidebarTab = 'details';
         ui.sidebarOpen = true;
         renderRightSidebar(true);
@@ -2413,6 +2461,8 @@
           if (hitTarget.kind === 'cluster') {
             ui.selectedClusterPinIds = [...hitTarget.pinIds];
             ui.selectedPinId = null;
+            ui.selectedNodeDetailId = null;
+            ui.detailReturnToTownEditId = null;
             ui.sidebarTab = 'details';
             ui.sidebarOpen = true;
             renderRightSidebar(true);
@@ -2423,6 +2473,8 @@
           }
           ui.selectedPinId = hitTarget.pinId;
           ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+          ui.detailReturnToTownEditId = null;
           ui.sidebarTab = 'details';
           ui.sidebarOpen = true;
           renderRightSidebar(true);
@@ -2432,17 +2484,44 @@
         if (ui.mode === 'play') {
           const hitBadgeId = hitTestTownBadge(w.sx, w.sy);
           if (hitBadgeId) {
+            ui.activeTownDetailId = hitBadgeId;
+            ui.dismissedTownDetailId = null;
             ui.selectedPinId = null;
             ui.selectedClusterPinIds = [];
-            renderRightSidebar(true);
+            ui.selectedNodeDetailId = null;
+            ui.detailReturnToTownEditId = null;
+            ui.sidebarTab = 'details';
+            ui.sidebarOpen = true;
             flyToTown(hitBadgeId);
+            renderRightSidebar(true);
             return;
           }
+          const insideTown = getZoomedInTown();
+          const hitTown = insideTown || (() => {
+            const ht = hitTestTownBody(w.x, w.y);
+            return ht && getTownReveal(ht) >= 0.55 ? ht : null;
+          })();
+          ui.selectedPinId = null;
+          ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+          ui.detailReturnToTownEditId = null;
+          if (hitTown) {
+            ui.activeTownDetailId = hitTown.id;
+            ui.dismissedTownDetailId = null;
+            ui.sidebarTab = 'details';
+          } else {
+            ui.activeTownDetailId = null;
+          }
+          renderRightSidebar(true);
+          requestRender();
+          return;
         } else if (ui.mode === 'edit') {
           const hitTown = hitTestTownBody(w.x, w.y);
           ui.selectedTownId = hitTown ? hitTown.id : null;
           ui.selectedPinId = null;
           ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+          ui.detailReturnToTownEditId = null;
           if (hitTown) {
             ui.sidebarTab = 'details';
             ui.sidebarOpen = true;
@@ -2452,10 +2531,6 @@
           requestRender();
           return;
         }
-        ui.selectedPinId = null;
-        ui.selectedClusterPinIds = [];
-        renderRightSidebar(true);
-        requestRender();
       }
     });
 
@@ -2640,7 +2715,6 @@
     setActive('btnMapModePlay', !isEdit);
     setActive('btnMapModeEdit', isEdit);
     setActive('btnMapMovePins', ui.movePins);
-    setActive('btnMapShowLinks', ui.showAllLinks);
     setActive('btnMapNewPin', ui.armedNewPin);
     setActive('btnMapBlueprintToggle', ui.blueprintOpen);
 
@@ -2675,7 +2749,8 @@
 
     const nodes = bridge.getState().nodes;
     const pinnedSet = new Set(getMapState().pins.map(p => p.nodeId));
-    const unplacedCount = nodes.filter(n => !pinnedSet.has(n.id)).length;
+    const assignedTownPlaceIds = getAssignedTownPlaceIds();
+    const unplacedCount = nodes.filter(n => !pinnedSet.has(n.id) && !assignedTownPlaceIds.has(n.id)).length;
     const badge = document.getElementById('mapBlueprintUnplacedCount');
     if (badge) {
       badge.textContent = String(unplacedCount);
@@ -2694,8 +2769,9 @@
       html += `<option value="${bridge.escapeAttr(t.id)}">${esc(getTownDisplayName(t))} (${cnt})</option>`;
     });
     sel.innerHTML = html;
-    const activeTownId = ui.selectedTownId || ui.lastJumpedTownId;
+    const activeTownId = ui.selectedTownId || ui.activeTownDetailId || ui.autoDetectedTownId || ui.lastJumpedTownId;
     sel.value = activeTownId && towns.some(t => t.id === activeTownId) ? activeTownId : 'world';
+    sel.title = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].text) || bridge.t('map.jumpToTown');
   }
 
   function renderBlueprintDrawer() {
@@ -2713,6 +2789,7 @@
 
     const ms = getMapState();
     const nodes = bridge.getState().nodes;
+    const assignedTownPlaceIds = getAssignedTownPlaceIds();
     const pinnedByNode = new Map();
     ms.pins.forEach(p => {
       if (!pinnedByNode.has(p.nodeId)) pinnedByNode.set(p.nodeId, []);
@@ -2720,6 +2797,7 @@
     });
 
     const filtered = nodes.filter(n =>
+      !assignedTownPlaceIds.has(n.id) &&
       bridge.mapNodeMatchesSearch(n) &&
       (ui.bpCatFilter === 'all' || n.category === ui.bpCatFilter)
     );
@@ -2766,7 +2844,7 @@
     }
 
     const unpinnedLinked = anchorPlaceId
-      ? getLinkedNodeIds(anchorPlaceId).filter(id => !pinnedByNode.has(id)).map(getNodeById).filter(Boolean)
+      ? getLinkedNodeIds(anchorPlaceId).filter(id => !pinnedByNode.has(id) && !assignedTownPlaceIds.has(id)).map(getNodeById).filter(Boolean)
       : [];
 
     if (linkedBox) {
@@ -2920,14 +2998,30 @@
   }
 
   function getZoomedInTown() {
-    if (ui.mode === 'edit') return null;
+    if (ui.mode !== 'play' || !canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return null;
+    const viewCX = rect.width * 0.5;
+    const viewCY = rect.height * 0.5;
     const towns = getSortedTowns();
     let best = null;
-    let bestRev = 0.65;
+    let bestScore = -Infinity;
     for (const town of towns) {
       const rev = getTownReveal(town);
-      if (rev >= bestRev) {
-        bestRev = rev;
+      if (rev < 0.55) continue;
+      const r = getTownWorldRect(town);
+      const cos = Math.abs(Math.cos(r.rad));
+      const sin = Math.abs(Math.sin(r.rad));
+      const halfBW = (r.tw * cos + r.th * sin) * 0.5;
+      const halfBH = (r.tw * sin + r.th * cos) * 0.5;
+      const tlS = worldToScreen(r.cx - halfBW, r.cy - halfBH);
+      const brS = worldToScreen(r.cx + halfBW, r.cy + halfBH);
+      if (brS.x < 0 || brS.y < 0 || tlS.x > rect.width || tlS.y > rect.height) continue;
+      const midS = worldToScreen(r.cx, r.cy);
+      const distNorm = Math.hypot(midS.x - viewCX, midS.y - viewCY) / Math.max(1, Math.hypot(rect.width, rect.height));
+      const score = rev - distNorm * 0.85;
+      if (score > bestScore) {
+        bestScore = score;
         best = town;
       }
     }
@@ -2954,9 +3048,9 @@
       showBadge.classList.toggle('hidden', activeCount === 0);
     }
 
-    if (sidebar) sidebar.classList.toggle('hidden', !ui.sidebarOpen);
-    if (showBtn) showBtn.classList.toggle('hidden', ui.sidebarOpen);
-    if (wrap) wrap.classList.toggle('sm:pr-[332px]', ui.sidebarOpen);
+    if (sidebar) sidebar.classList.toggle('hidden', !ui.sidebarOpen || ui.overlayHidden);
+    if (showBtn) showBtn.classList.toggle('hidden', ui.sidebarOpen || ui.overlayHidden);
+    if (wrap) wrap.classList.toggle('sm:pr-[362px]', ui.sidebarOpen || ui.overlayHidden);
 
     if (detailsTab) {
       const isDet = ui.sidebarTab === 'details';
@@ -2972,10 +3066,298 @@
     }
   }
 
+  function renderEntityDetailsIntoSidebar(body, node, opts = {}) {
+    const ms = getMapState();
+    const esc = bridge.escapeHtml;
+    const escA = bridge.escapeAttr;
+    const pin = opts.pin || null;
+    const town = opts.town || (pin && pin.layerId !== 'world' ? ms.towns.find(t => t.id === pin.layerId) : null);
+    const isTownView = Boolean(opts.isTownView);
+    const returnToTownEditId = opts.returnToTownEditId || '';
+
+    const catColor = bridge.getCategoryColor(node.category);
+    const isPlayer = node.category === 'person' && node.role === 'player';
+    const isMission = node.category === 'mission';
+    const isDone = isMission && node.missionStatus === 'completed';
+    const opacity = typeof node.bgOpacity === 'number' ? node.bgOpacity : 0.35;
+    const cropFn = bridge.sanitizeCrop || sanitizeCrop;
+    const bgCrop = cropFn(node.bgCrop);
+    const bgTransform = `translate(${(bgCrop.x * 50).toFixed(2)}%, ${(bgCrop.y * 50).toFixed(2)}%) scale(${bgCrop.zoom.toFixed(3)})`;
+    const locLabel = isTownView && town
+      ? getTownDisplayName(town)
+      : (town ? bridge.t('map.inTown', { town: getTownDisplayName(town) }) : bridge.t('map.onWorld'));
+    const tags = Array.isArray(node.tags) ? node.tags.filter(Boolean) : [];
+
+    const relatedEdges = bridge.getState().edges.filter(e => e.source === node.id || e.target === node.id);
+    const pinnedIds = new Set(ms.pins.map(p => p.nodeId));
+    const assignedTownPlaceIds = getAssignedTownPlaceIds();
+    const currentTownPlaceId = (town && town.linkedPlaceNodeId) || '';
+    const unpinnedLinkedCount = relatedEdges.filter(e => {
+      const oid = e.source === node.id ? e.target : e.source;
+      return !pinnedIds.has(oid) && !assignedTownPlaceIds.has(oid);
+    }).length;
+
+    const linkedHtml = `
+      <div class="space-y-2 pt-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-white/80">${esc(bridge.t('map.linkedEntriesTitle'))} (${relatedEdges.length})</span>
+          ${unpinnedLinkedCount > 0 ? `<button type="button" id="rsPinAllNearby" class="text-[10px] font-bold text-[#ffb703] hover:underline shrink-0">${esc(bridge.t('map.pinAllNearby'))}</button>` : ''}
+        </div>
+        ${relatedEdges.length === 0
+          ? `<div class="text-xs text-white/60 bg-indigoCard/60 rounded-xl px-3 py-2 border border-white/15">${esc(bridge.t('dir.noLinks'))}</div>`
+          : `<div class="space-y-1.5">
+              ${relatedEdges.map(edge => {
+                const isOutgoing = edge.source === node.id;
+                const otherId = isOutgoing ? edge.target : edge.source;
+                const other = getNodeById(otherId);
+                if (!other) return '';
+                const otherCatColor = bridge.getCategoryColor(other.category);
+                const tone = bridge.getToneStyle(edge.tone);
+                const arrow = edge.bidirectional ? '↔' : (isOutgoing ? '→' : '←');
+                const isAssignedPlace = assignedTownPlaceIds.has(other.id);
+                const otherTown = isAssignedPlace ? getTownForPlaceNode(other.id) : null;
+                const isCurrentTownPlace = Boolean(currentTownPlaceId && other.id === currentTownPlaceId);
+                const isPinned = pinnedIds.has(other.id);
+                let actionHtml = '';
+                if (isAssignedPlace) {
+                  if (!isCurrentTownPlace && otherTown) {
+                    actionHtml = `<button type="button" data-rs-locate-town="${escA(otherTown.id)}" class="text-[10px] text-[#00d285] font-semibold shrink-0 hover:underline px-1">${esc(bridge.t('map.locate'))}</button>`;
+                  }
+                } else if (isPinned) {
+                  actionHtml = `<button type="button" data-rs-locate="${escA(other.id)}" class="text-[10px] text-[#00d285] font-semibold shrink-0 hover:underline px-1">${esc(bridge.t('map.locate'))}</button>`;
+                } else {
+                  actionHtml = `<button type="button" data-rs-pin-nearby="${escA(other.id)}" class="text-[10px] text-[#ffb703] font-semibold shrink-0 hover:underline px-1">${esc(bridge.t('map.pinNearby'))}</button>`;
+                }
+                return `
+                  <div class="indigo-card rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
+                    <button type="button" data-rs-open-node="${escA(other.id)}" class="flex items-center gap-2 min-w-0 flex-1 text-left group">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${otherCatColor}"></span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-white group-hover:underline truncate">${esc(other.name)}</div>
+                        <div class="text-[10.5px] text-white/80 flex items-center gap-1 truncate">
+                          <span>${arrow}</span>
+                          <span class="font-semibold" style="color:${tone.stroke}">${esc(edge.label)}</span>
+                        </div>
+                      </div>
+                    </button>
+                    ${actionHtml}
+                  </div>`;
+              }).join('')}
+            </div>`}
+      </div>`;
+
+    const editSettingsHtml = (ui.mode === 'edit' && pin) ? `
+      <div class="indigo-card rounded-xl p-2.5 space-y-2 border border-[#ffb703]/35">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-[#ffb703]">${esc(bridge.t('map.pinSettingsTitle'))}</div>
+        <label class="flex items-start gap-2 text-[11px] text-white/90 cursor-pointer select-none">
+          <input id="rsLockPinCheck" type="checkbox" ${pin.locked ? 'checked' : ''} class="mt-0.5 rounded accent-[#ffb703]" />
+          <span>
+            <span class="font-semibold block">${esc(bridge.t('map.lockPin'))}</span>
+            <span class="text-[10px] text-white/60 block">${esc(bridge.t('map.lockPinHint'))}</span>
+          </span>
+        </label>
+        <label class="flex items-center gap-2 text-[11px] text-white/90 cursor-pointer select-none">
+          <input id="rsShowAtWorldCheck" type="checkbox" ${pin.showAtWorldZoom ? 'checked' : ''} class="rounded accent-[#ffb703]" />
+          <span>${esc(bridge.t('map.showAtWorldZoom'))}</span>
+        </label>
+        ${node.category === 'place' ? `<button type="button" id="rsGatherLinkedBtn" class="indigo-control w-full py-1.5 rounded-lg text-[11px] font-semibold">${esc(bridge.t('map.gatherLinked'))}</button>` : ''}
+      </div>` : '';
+
+    const canUnpin = pin && (ui.mode === 'edit' || !pin.locked);
+    const townPinCount = (isTownView && town) ? getTownSummaryEntries(town).length : 0;
+
+    let secondaryFooterHtml = '';
+    if (pin) {
+      secondaryFooterHtml = `
+        <div class="flex items-center justify-between gap-2 text-[10.5px]">
+          <button type="button" id="rsAddAnotherPinBtn" class="text-white/80 hover:text-white underline">${esc(bridge.t('map.addAnotherPin'))}</button>
+          ${canUnpin
+            ? `<button type="button" id="rsUnpinBtn" class="text-[#ff6b9d] hover:text-[#ff3b7f] font-semibold">${esc(bridge.t('map.unpin'))}</button>`
+            : `<span class="text-white/45 font-semibold">🔒 ${esc(bridge.t('map.pinLockedBadge'))}</span>`}
+        </div>`;
+    } else if (isTownView && town) {
+      secondaryFooterHtml = `<div class="text-[10.5px] text-white/60 text-center">${esc(bridge.t('map.pinsHere', { count: townPinCount }))}</div>`;
+    } else if (!assignedTownPlaceIds.has(node.id)) {
+      secondaryFooterHtml = `<button type="button" id="rsPlaceThisNodeBtn" class="indigo-control w-full py-1.5 rounded-lg text-[11px] font-semibold text-[#ffb703]">${esc(bridge.t('map.placeOnMapBtn'))}</button>`;
+    }
+
+    const rolePillHtml = isPlayer
+      ? `<span class="px-2 py-0.5 rounded-md bg-indigoControl/95 border border-[#ffd166]/80 text-[9.5px] font-bold uppercase tracking-wider text-[#ffd166]">${esc(bridge.t('role.playerBadge'))}</span>`
+      : (node.category === 'person'
+        ? `<span class="px-2 py-0.5 rounded-md bg-indigoControl/95 border border-white/45 text-[9.5px] font-bold uppercase tracking-wider text-white">${esc(bridge.t('role.npc'))}</span>`
+        : (isMission
+          ? `<span class="px-2 py-0.5 rounded-md ${isDone ? 'bg-[#00d285]/20 border-[#00d285] text-[#00d285]' : 'bg-[#ffb703]/20 border-[#ffb703] text-[#ffb703]'} border text-[9.5px] font-bold uppercase tracking-wider">${esc(bridge.t(isDone ? 'mission.completed' : 'mission.inProgress'))}</span>`
+          : ''));
+
+    body.innerHTML = `
+      <div class="space-y-3">
+        <div class="relative rounded-2xl overflow-hidden border border-white/20 bg-indigoCard min-h-[145px] flex flex-col justify-between p-3.5 shadow-lg">
+          ${node.bgImage ? `<div class="absolute inset-0 overflow-hidden pointer-events-none" style="opacity:${opacity.toFixed(2)}"><img src="${escA(node.bgImage)}" alt="" class="w-full h-full object-cover pointer-events-none select-none" style="transform-origin:center center;transform:${bgTransform}" /></div>` : ''}
+          <div class="absolute inset-0 bg-gradient-to-t from-[#141742] via-[#141742]/80 to-[#1b1f54]/45 pointer-events-none" style="opacity:${node.bgImage ? Math.max(0.22, 0.96 - opacity * 0.72).toFixed(2) : '1'}"></div>
+
+          <div class="relative z-10 flex items-center justify-between gap-2">
+            ${returnToTownEditId
+              ? `<button type="button" id="rsBackToTownEdit" class="indigo-control px-2 py-0.5 rounded-lg text-[10px] font-semibold">${esc(bridge.t('map.backToLayerSettings'))}</button>`
+              : '<span></span>'}
+            <button type="button" id="rsClearSelBtn" class="indigo-control w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center shrink-0" aria-label="Close">✕</button>
+          </div>
+
+          <div class="relative z-10 space-y-1.5 pt-4">
+            <div class="flex items-end justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1 mb-1 flex-wrap">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigoPanel/95 border border-white/20 text-[9.5px] font-bold uppercase tracking-wider text-white">
+                    <span class="w-2 h-2 rounded-full" style="background:${catColor}"></span>
+                    <span>${esc(bridge.getCategoryLabel(node.category))}</span>
+                  </span>
+                  ${rolePillHtml}
+                  ${isTownView ? `<span class="px-2 py-0.5 rounded-md bg-[#00d285]/20 border border-[#00d285]/80 text-[9.5px] font-bold uppercase tracking-wider text-[#00d285]">${esc(bridge.t('map.townMapBadge'))}</span>` : ''}
+                  ${pin && pin.locked ? `<span class="px-2 py-0.5 rounded-md bg-[#3b2f0b] border border-[#ffb703]/80 text-[9.5px] font-bold uppercase tracking-wider text-[#ffd166]">🔒 ${esc(bridge.t('map.pinLockedBadge'))}</span>` : ''}
+                </div>
+                <h4 class="font-bold text-base text-white leading-snug break-words">${esc(node.name)}</h4>
+                <div class="text-[10.5px] text-white/75 truncate mt-0.5">📍 ${esc(locLabel)}</div>
+              </div>
+              ${node.status ? `<span class="shrink-0 px-2 py-0.5 rounded-md bg-indigoPanel/95 border border-white/20 text-[10.5px] font-semibold text-white">${esc(node.status)}</span>` : ''}
+            </div>
+            ${tags.length > 0 ? `<div class="flex flex-wrap gap-1 pt-0.5">${tags.map(tag => `<span class="px-1.5 py-0.5 rounded-md bg-indigoPanel/95 border border-white/20 text-[9.5px] font-semibold text-white">#${esc(tag)}</span>`).join('')}</div>` : ''}
+          </div>
+        </div>
+
+        ${isMission ? `<button type="button" id="rsMissionToggleBtn" class="w-full py-1.5 rounded-xl text-xs font-bold ${isDone ? 'indigo-control' : 'bg-[#00d285]/15 hover:bg-[#00d285]/25 border border-[#00d285] text-[#00d285]'} transition">${esc(bridge.t(isDone ? 'map.markInProgress' : 'map.markComplete'))}</button>` : ''}
+
+        <div class="indigo-card rounded-xl p-3 space-y-1">
+          <div class="text-[10.5px] font-bold uppercase tracking-wider text-white/80">${esc(bridge.t('insp.notesLabel'))}</div>
+          <p class="text-xs leading-relaxed whitespace-pre-wrap break-words ${node.notes && node.notes.trim() ? 'text-white/95' : 'text-white/55 italic'}">${esc(node.notes && node.notes.trim() ? node.notes : bridge.t('dir.noNotes'))}</p>
+        </div>
+
+        ${editSettingsHtml}
+        ${linkedHtml}
+
+        <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-white/15">
+          <button type="button" id="rsModifyBtn" class="indigo-control-active hover:bg-indigoHover py-2 rounded-xl text-[11px] font-bold">${esc(bridge.t('insp.edit'))}</button>
+          <button type="button" id="rsShowInWebBtn" class="indigo-control py-2 rounded-xl text-[11px] font-semibold">${esc(bridge.t('map.showInWeb'))}</button>
+        </div>
+        ${secondaryFooterHtml}
+      </div>`;
+
+    body.querySelector('#rsBackToTownEdit')?.addEventListener('click', () => {
+      ui.selectedNodeDetailId = null;
+      ui.selectedTownId = returnToTownEditId;
+      ui.detailReturnToTownEditId = null;
+      renderRightSidebar(true);
+    });
+    body.querySelector('#rsClearSelBtn')?.addEventListener('click', () => {
+      if (pin) {
+        ui.selectedPinId = null;
+      } else if (isTownView && town) {
+        ui.dismissedTownDetailId = town.id;
+        ui.activeTownDetailId = null;
+      } else {
+        ui.selectedNodeDetailId = null;
+        ui.detailReturnToTownEditId = null;
+      }
+      renderRightSidebar(true);
+      requestRender();
+    });
+    body.querySelector('#rsMissionToggleBtn')?.addEventListener('click', () => {
+      if (bridge.toggleMissionStatus) {
+        bridge.toggleMissionStatus(node.id, isDone ? 'in_progress' : 'completed');
+        renderRightSidebar(true);
+        requestRender();
+      }
+    });
+    body.querySelector('#rsLockPinCheck')?.addEventListener('change', (e) => {
+      if (!pin) return;
+      pin.locked = Boolean(e.target.checked);
+      pin.updatedAt = Date.now();
+      bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+      renderRightSidebar(true);
+      requestRender();
+    });
+    body.querySelector('#rsShowAtWorldCheck')?.addEventListener('change', (e) => {
+      if (!pin) return;
+      pin.showAtWorldZoom = Boolean(e.target.checked);
+      pin.updatedAt = Date.now();
+      bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
+      requestRender();
+    });
+    body.querySelector('#rsGatherLinkedBtn')?.addEventListener('click', () => {
+      if (pin) gatherLinkedPinsAroundPlace(pin.id);
+    });
+    body.querySelector('#rsModifyBtn')?.addEventListener('click', () => {
+      bridge.openFullInspector(node.id, true);
+    });
+    body.querySelector('#rsShowInWebBtn')?.addEventListener('click', () => {
+      bridge.focusNodeInWeb(node.id);
+    });
+    body.querySelector('#rsAddAnotherPinBtn')?.addEventListener('click', () => {
+      enterPlaceNodeMode(node.id, true);
+    });
+    body.querySelector('#rsPlaceThisNodeBtn')?.addEventListener('click', () => {
+      enterPlaceNodeMode(node.id, false);
+    });
+    body.querySelector('#rsUnpinBtn')?.addEventListener('click', () => {
+      if (pin) unpin(pin.id);
+    });
+    body.querySelector('#rsPinAllNearby')?.addEventListener('click', () => {
+      pinLinkedEntriesNearby(node.id, town ? town.id : '');
+      renderRightSidebar(true);
+    });
+    body.querySelectorAll('[data-rs-pin-nearby]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        pinSingleLinkedNearby(node.id, btn.getAttribute('data-rs-pin-nearby'), town ? town.id : '');
+        renderRightSidebar(true);
+      });
+    });
+    body.querySelectorAll('[data-rs-locate]').forEach(btn => {
+      btn.addEventListener('click', () => locateNodeOnMap(btn.getAttribute('data-rs-locate')));
+    });
+    body.querySelectorAll('[data-rs-locate-town]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tid = btn.getAttribute('data-rs-locate-town');
+        if (!tid) return;
+        ui.activeTownDetailId = tid;
+        ui.dismissedTownDetailId = null;
+        ui.selectedPinId = null;
+        ui.selectedClusterPinIds = [];
+        ui.selectedNodeDetailId = null;
+        ui.detailReturnToTownEditId = null;
+        flyToTown(tid);
+        renderRightSidebar(true);
+      });
+    });
+    body.querySelectorAll('[data-rs-open-node]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const oid = btn.getAttribute('data-rs-open-node');
+        if (!oid) return;
+        const otherPins = getPinsForNode(oid);
+        const otherTown = getTownForPlaceNode(oid);
+        ui.detailReturnToTownEditId = null;
+        if (otherPins.length > 0) {
+          ui.selectedPinId = otherPins[0].id;
+          ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+        } else if (otherTown) {
+          ui.activeTownDetailId = otherTown.id;
+          ui.dismissedTownDetailId = null;
+          ui.selectedPinId = null;
+          ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+        } else {
+          ui.selectedNodeDetailId = oid;
+          ui.selectedPinId = null;
+          ui.selectedClusterPinIds = [];
+        }
+        renderRightSidebar(true);
+        requestRender();
+      });
+    });
+  }
+
   function renderRightSidebar(forceRebuild = false) {
     syncSidebarChrome();
     const body = document.getElementById('mapRightSidebarBody');
-    if (!body || !ui.sidebarOpen) return;
+    if (!body || !ui.sidebarOpen || ui.overlayHidden) return;
 
     const ms = getMapState();
     const esc = bridge.escapeHtml;
@@ -3060,8 +3442,8 @@
     }
 
     // Details Tab
-    // Case 1: Edit Maps mode with a Town Layer selected (and no pin selected)
-    if (ui.mode === 'edit' && ui.selectedTownId && !ui.selectedPinId) {
+    // Case 1: Edit Maps mode with a Town Layer selected (and no pin or linked entity open)
+    if (ui.mode === 'edit' && ui.selectedTownId && !ui.selectedPinId && !ui.selectedNodeDetailId) {
       const town = ms.towns.find(t => t.id === ui.selectedTownId);
       if (!town) {
         ui.selectedTownId = null;
@@ -3142,7 +3524,7 @@
               <span>${esc(bridge.t('map.edgeFeather'))}</span>
               <span id="lpFeatherVal" class="font-bold text-white">${Math.round(town.edgeFeather * 100)}%</span>
             </div>
-            <input id="lpFeatherSlider" type="range" min="0" max="35" value="${Math.round(town.edgeFeather * 100)}" class="w-full h-1.5 bg-indigoCard rounded-lg cursor-pointer" />
+            <input id="lpFeatherSlider" type="range" min="0" max="80" value="${Math.round(town.edgeFeather * 100)}" class="w-full h-1.5 bg-indigoCard rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-[10.5px] text-white/80 mb-0.5">
@@ -3184,7 +3566,11 @@
         requestRender();
       });
       body.querySelector('#lpInspectPlaceBtn')?.addEventListener('click', () => {
-        if (town.linkedPlaceNodeId) bridge.openFullInspector(town.linkedPlaceNodeId, false);
+        if (town.linkedPlaceNodeId) {
+          ui.selectedNodeDetailId = town.linkedPlaceNodeId;
+          ui.detailReturnToTownEditId = town.id;
+          renderRightSidebar(true);
+        }
       });
       body.querySelector('#lpOpacitySlider')?.addEventListener('input', (e) => {
         town.editOpacity = Number(e.target.value) / 100;
@@ -3254,144 +3640,27 @@
       body.dataset.view = 'pin';
       body.dataset.townId = '';
       body.dataset.placeSig = '';
+      renderEntityDetailsIntoSidebar(body, node, { pin });
+      return;
+    }
 
-      const catColor = bridge.getCategoryColor(node.category);
-      const isPlayer = node.category === 'person' && node.role === 'player';
-      const isMission = node.category === 'mission';
-      const isDone = isMission && node.missionStatus === 'completed';
-      const town = pin.layerId !== 'world' ? ms.towns.find(t => t.id === pin.layerId) : null;
-      const locLabel = town ? bridge.t('map.inTown', { town: getTownDisplayName(town) }) : bridge.t('map.onWorld');
-      const relatedEdges = bridge.getState().edges.filter(e => e.source === node.id || e.target === node.id);
-      const pinnedIds = new Set(ms.pins.map(p => p.nodeId));
-      const unpinnedLinkedCount = relatedEdges.filter(e => !pinnedIds.has(e.source === node.id ? e.target : e.source)).length;
-
-      const linkedHtml = relatedEdges.length === 0 ? '' : `
-        <div class="pt-2 border-t border-white/15 space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-white/70">${esc(bridge.t('map.linkedEntriesTitle'))} (${relatedEdges.length})</span>
-            ${unpinnedLinkedCount > 0 ? `<button type="button" id="rsPinAllNearby" class="text-[10px] font-bold text-[#ffb703] hover:underline">${esc(bridge.t('map.pinAllNearby'))}</button>` : ''}
-          </div>
-          <div class="space-y-1">
-            ${relatedEdges.map(edge => {
-              const otherId = edge.source === node.id ? edge.target : edge.source;
-              const other = getNodeById(otherId);
-              if (!other) return '';
-              const isPinned = pinnedIds.has(other.id);
-              return `
-                <div class="flex items-center justify-between gap-1.5 bg-indigoCard/80 rounded-lg px-2 py-1.5">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${bridge.getCategoryColor(other.category)}"></span>
-                    <span class="text-[11px] text-white truncate">${esc(other.name)}</span>
-                  </div>
-                  ${isPinned
-                    ? `<button type="button" data-rs-locate="${escA(other.id)}" class="text-[10px] text-[#00d285] font-semibold shrink-0 hover:underline">${esc(bridge.t('map.locate'))}</button>`
-                    : `<button type="button" data-rs-pin-nearby="${escA(other.id)}" class="text-[10px] text-[#ffb703] font-semibold shrink-0 hover:underline">${esc(bridge.t('map.pinNearby'))}</button>`}
-                </div>`;
-            }).join('')}
-          </div>
-        </div>`;
-
-      // Strictly Edit-Maps-only controls: Lock, Always show at World zoom, Gather Linked
-      const editSettingsHtml = ui.mode === 'edit' ? `
-        <div class="indigo-card rounded-xl p-2.5 space-y-2 border border-[#ffb703]/35">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-[#ffb703]">${esc(bridge.t('map.pinSettingsTitle'))}</div>
-          <label class="flex items-start gap-2 text-[11px] text-white/90 cursor-pointer select-none">
-            <input id="rsLockPinCheck" type="checkbox" ${pin.locked ? 'checked' : ''} class="mt-0.5 rounded accent-[#ffb703]" />
-            <span>
-              <span class="font-semibold block">${esc(bridge.t('map.lockPin'))}</span>
-              <span class="text-[10px] text-white/60 block">${esc(bridge.t('map.lockPinHint'))}</span>
-            </span>
-          </label>
-          <label class="flex items-center gap-2 text-[11px] text-white/90 cursor-pointer select-none">
-            <input id="rsShowAtWorldCheck" type="checkbox" ${pin.showAtWorldZoom ? 'checked' : ''} class="rounded accent-[#ffb703]" />
-            <span>${esc(bridge.t('map.showAtWorldZoom'))}</span>
-          </label>
-          ${node.category === 'place' ? `<button type="button" id="rsGatherLinkedBtn" class="indigo-control w-full py-1.5 rounded-lg text-[11px] font-semibold">${esc(bridge.t('map.gatherLinked'))}</button>` : ''}
-        </div>` : '';
-
-      const canUnpin = ui.mode === 'edit' || !pin.locked;
-
-      body.innerHTML = `
-        <div class="space-y-3">
-          <div class="flex items-start gap-2.5">
-            ${renderCroppedAvatarHtml(node, 'w-12 h-12', isPlayer ? '#ffd166' : catColor)}
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1 flex-wrap">
-                <span class="text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigoCard border border-white/20 text-white/90">${esc(bridge.getCategorySingular(node.category))}</span>
-                ${isPlayer ? `<span class="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#3b2f0b] border border-[#ffd166] text-[#ffd166]">${esc(bridge.t('role.playerBadge'))}</span>` : ''}
-                ${pin.locked ? `<span class="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#3b2f0b] border border-[#ffb703]/70 text-[#ffd166]">🔒 ${esc(bridge.t('map.pinLockedBadge'))}</span>` : ''}
-              </div>
-              <h4 class="font-bold text-base text-white leading-snug break-words mt-0.5">${esc(node.name)}</h4>
-              <div class="text-[11px] text-white/65 truncate">📍 ${esc(locLabel)}${node.status ? ' · ' + esc(node.status) : ''}</div>
-            </div>
-            <button type="button" id="rsClearSelBtn" class="indigo-control w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center shrink-0" aria-label="Close">✕</button>
-          </div>
-          ${isMission ? `<button type="button" id="rsMissionToggleBtn" class="w-full py-1.5 rounded-lg text-xs font-bold ${isDone ? 'indigo-control' : 'bg-[#00d285]/15 hover:bg-[#00d285]/25 border border-[#00d285] text-[#00d285]'} transition">${esc(bridge.t(isDone ? 'map.markInProgress' : 'map.markComplete'))}</button>` : ''}
-          ${node.notes ? `<div class="indigo-card rounded-xl p-2.5 text-[11.5px] text-white/90 leading-relaxed whitespace-pre-wrap break-words max-h-36 overflow-y-auto">${esc(node.notes)}</div>` : ''}
-          ${editSettingsHtml}
-          ${linkedHtml}
-          <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-white/15">
-            <button type="button" id="rsModifyBtn" class="indigo-control-active py-2 rounded-lg text-[11px] font-bold">${esc(bridge.t('insp.edit'))}</button>
-            <button type="button" id="rsShowInWebBtn" class="indigo-control py-2 rounded-lg text-[11px] font-semibold">${esc(bridge.t('map.showInWeb'))}</button>
-          </div>
-          <div class="flex items-center justify-between gap-2 text-[10.5px]">
-            <button type="button" id="rsAddAnotherPinBtn" class="text-white/80 hover:text-white underline">${esc(bridge.t('map.addAnotherPin'))}</button>
-            ${canUnpin
-              ? `<button type="button" id="rsUnpinBtn" class="text-[#ff6b9d] hover:text-[#ff3b7f] font-semibold">${esc(bridge.t('map.unpin'))}</button>`
-              : `<span class="text-white/45 font-semibold">🔒 ${esc(bridge.t('map.pinLockedBadge'))}</span>`}
-          </div>
-        </div>`;
-
-      body.querySelector('#rsClearSelBtn')?.addEventListener('click', () => {
-        ui.selectedPinId = null;
+    // Case 2b: Unpinned / Linked Entity Selected inside sidebar
+    if (ui.selectedNodeDetailId) {
+      const node = getNodeById(ui.selectedNodeDetailId);
+      if (!node) {
+        ui.selectedNodeDetailId = null;
+        ui.detailReturnToTownEditId = null;
         renderRightSidebar(true);
-        requestRender();
-      });
-      body.querySelector('#rsMissionToggleBtn')?.addEventListener('click', () => {
-        if (bridge.toggleMissionStatus) {
-          bridge.toggleMissionStatus(node.id, isDone ? 'in_progress' : 'completed');
-          renderRightSidebar(true);
-          requestRender();
-        }
-      });
-      body.querySelector('#rsLockPinCheck')?.addEventListener('change', (e) => {
-        pin.locked = Boolean(e.target.checked);
-        pin.updatedAt = Date.now();
-        bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
-        renderRightSidebar(true);
-        requestRender();
-      });
-      body.querySelector('#rsShowAtWorldCheck')?.addEventListener('change', (e) => {
-        pin.showAtWorldZoom = Boolean(e.target.checked);
-        pin.updatedAt = Date.now();
-        bridge.saveToStorage({ sync: true, delayMs: DEBOUNCE_STRUCTURAL_MS });
-        requestRender();
-      });
-      body.querySelector('#rsGatherLinkedBtn')?.addEventListener('click', () => {
-        gatherLinkedPinsAroundPlace(pin.id);
-      });
-      body.querySelector('#rsModifyBtn')?.addEventListener('click', () => {
-        bridge.openFullInspector(node.id, true);
-      });
-      body.querySelector('#rsShowInWebBtn')?.addEventListener('click', () => {
-        bridge.focusNodeInWeb(node.id);
-      });
-      body.querySelector('#rsAddAnotherPinBtn')?.addEventListener('click', () => {
-        enterPlaceNodeMode(node.id, true);
-      });
-      body.querySelector('#rsUnpinBtn')?.addEventListener('click', () => unpin(pin.id));
-      body.querySelector('#rsPinAllNearby')?.addEventListener('click', () => {
-        pinLinkedEntriesNearby(node.id, town ? town.id : '');
-        renderRightSidebar(true);
-      });
-      body.querySelectorAll('[data-rs-pin-nearby]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          pinSingleLinkedNearby(node.id, btn.getAttribute('data-rs-pin-nearby'), town ? town.id : '');
-          renderRightSidebar(true);
-        });
-      });
-      body.querySelectorAll('[data-rs-locate]').forEach(btn => {
-        btn.addEventListener('click', () => locateNodeOnMap(btn.getAttribute('data-rs-locate')));
+        return;
+      }
+      body.dataset.view = 'node';
+      body.dataset.townId = '';
+      body.dataset.placeSig = '';
+      const retTown = ui.detailReturnToTownEditId ? ms.towns.find(t => t.id === ui.detailReturnToTownEditId) : null;
+      renderEntityDetailsIntoSidebar(body, node, {
+        town: retTown || getTownForPlaceNode(node.id),
+        isTownView: Boolean(getTownForPlaceNode(node.id)),
+        returnToTownEditId: ui.detailReturnToTownEditId || ''
       });
       return;
     }
@@ -3456,24 +3725,51 @@
       return;
     }
 
-    // Case 4: Empty Details View (+ optional zoomed-in Town Place shortcut)
+    // Case 4: Auto Town Details in Play Mode (clicked, switcher-selected, or zoomed in)
+    if (ui.mode === 'play') {
+      const targetTownId = ui.activeTownDetailId || ((getZoomedInTown() || {}).id || '');
+      const town = targetTownId && ui.dismissedTownDetailId !== targetTownId
+        ? ms.towns.find(t => t.id === targetTownId)
+        : null;
+      if (town) {
+        body.dataset.view = 'town-detail';
+        body.dataset.townId = town.id;
+        body.dataset.placeSig = '';
+        const placeNode = town.linkedPlaceNodeId ? getNodeById(town.linkedPlaceNodeId) : null;
+        if (placeNode) {
+          renderEntityDetailsIntoSidebar(body, placeNode, { town, isTownView: true });
+          return;
+        }
+        const pinCount = getTownSummaryEntries(town).length;
+        body.innerHTML = `
+          <div class="space-y-3">
+            <div class="indigo-card rounded-2xl p-3.5 space-y-2 border border-[#00d285]/40">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="inline-block px-2 py-0.5 rounded-md bg-[#00d285]/20 border border-[#00d285]/80 text-[9.5px] font-bold uppercase tracking-wider text-[#00d285]">${esc(bridge.t('map.townMapBadge'))}</span>
+                  <h4 class="font-bold text-base text-white leading-snug break-words mt-1">${esc(getTownDisplayName(town))}</h4>
+                  <div class="text-[10.5px] text-white/65 mt-0.5">📍 ${esc(bridge.t('map.pinsHere', { count: pinCount }))}</div>
+                </div>
+                <button type="button" id="rsTownCloseBtn" class="indigo-control w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center shrink-0" aria-label="Close">✕</button>
+              </div>
+              <p class="text-xs text-white/65 leading-relaxed">${esc(bridge.t('map.townNoPlaceHint'))}</p>
+            </div>
+          </div>`;
+        body.querySelector('#rsTownCloseBtn')?.addEventListener('click', () => {
+          ui.dismissedTownDetailId = town.id;
+          ui.activeTownDetailId = null;
+          renderRightSidebar(true);
+        });
+        return;
+      }
+    }
+
+    // Case 5: Empty Details View
     body.dataset.view = 'empty';
     body.dataset.townId = '';
     body.dataset.placeSig = '';
-    const zoomedTown = getZoomedInTown();
-    const townCardHtml = zoomedTown && zoomedTown.linkedPlaceNodeId ? `
-      <div class="indigo-card rounded-xl p-3 space-y-2 border border-[#00d285]/40">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-[#00d285]">${esc(bridge.t('map.townPlaceLink'))}</div>
-        <div class="text-sm font-bold text-white truncate">${esc(getTownDisplayName(zoomedTown))}</div>
-        <button type="button" id="rsZoomedTownInspectBtn" class="indigo-control w-full py-1.5 rounded-lg text-[11px] font-semibold">${esc(bridge.t('map.inspectPlace'))}</button>
-      </div>` : '';
-
     body.innerHTML = `
-      ${townCardHtml}
       <div class="text-xs text-white/65 bg-indigoCard/50 border border-white/15 rounded-xl p-4 text-center leading-relaxed">${esc(bridge.t('map.noSelectionHint'))}</div>`;
-    body.querySelector('#rsZoomedTownInspectBtn')?.addEventListener('click', () => {
-      if (zoomedTown && zoomedTown.linkedPlaceNodeId) bridge.openFullInspector(zoomedTown.linkedPlaceNodeId, false);
-    });
   }
 
   function renderSearchDropdown() {
@@ -3491,17 +3787,18 @@
       return;
     }
     const pinnedSet = new Set(getMapState().pins.map(p => p.nodeId));
+    const assignedTownPlaceIds = getAssignedTownPlaceIds();
     box.innerHTML = `
       <div class="text-[10px] font-bold uppercase tracking-wider text-white/60 px-2.5 pt-2 pb-1">${bridge.escapeHtml(bridge.t('map.searchMatches'))}</div>
       ${matches.map(n => {
-        const pinned = pinnedSet.has(n.id);
+        const onMap = pinnedSet.has(n.id) || assignedTownPlaceIds.has(n.id);
         return `
           <button type="button" data-ms-jump="${bridge.escapeAttr(n.id)}" class="w-full px-2.5 py-1.5 hover:bg-indigoHover flex items-center justify-between gap-2 text-left text-xs text-white transition">
             <span class="flex items-center gap-2 min-w-0">
               <span class="w-2 h-2 rounded-full shrink-0" style="background:${bridge.getCategoryColor(n.category)}"></span>
               <span class="font-semibold truncate">${bridge.escapeHtml(n.name)}</span>
             </span>
-            <span class="text-[10px] font-semibold shrink-0 ${pinned ? 'text-[#00d285]' : 'text-[#ffb703]'}">${bridge.escapeHtml(bridge.t(pinned ? 'map.locate' : 'map.placeOnMap'))}</span>
+            <span class="text-[10px] font-semibold shrink-0 ${onMap ? 'text-[#00d285]' : 'text-[#ffb703]'}">${bridge.escapeHtml(bridge.t(onMap ? 'map.locate' : 'map.placeOnMap'))}</span>
           </button>`;
       }).join('')}`;
     box.classList.remove('hidden');
@@ -3723,7 +4020,7 @@
           height: clamp(width * aspect, 0.02, 1.5),
           rotation: 0,
           editOpacity: 0.85,
-          edgeFeather: 0.12,
+          edgeFeather: 0.18,
           revealThreshold: 0,
           zIndex: maxZ + 1,
           updatedAt: now
@@ -3818,6 +4115,8 @@
     document.getElementById('btnMapModePlay')?.addEventListener('click', () => {
       ui.mode = 'play';
       ui.selectedTownId = null;
+      ui.selectedNodeDetailId = null;
+      ui.detailReturnToTownEditId = null;
       refreshAllUi(true);
       requestRender();
     });
@@ -3825,17 +4124,16 @@
       ui.mode = 'edit';
       ui.movePins = false;
       ui.selectedClusterPinIds = [];
+      ui.activeTownDetailId = null;
+      ui.autoDetectedTownId = null;
+      ui.selectedNodeDetailId = null;
+      ui.detailReturnToTownEditId = null;
       exitPlacementMode();
       refreshAllUi(true);
       requestRender();
     });
     document.getElementById('btnMapMovePins')?.addEventListener('click', () => {
       ui.movePins = !ui.movePins;
-      updateToolbarState();
-      requestRender();
-    });
-    document.getElementById('btnMapShowLinks')?.addEventListener('click', () => {
-      ui.showAllLinks = !ui.showAllLinks;
       updateToolbarState();
       requestRender();
     });
@@ -3864,12 +4162,29 @@
       const val = e.target.value;
       if (val === 'world') {
         ui.selectedTownId = null;
+        ui.activeTownDetailId = null;
+        ui.autoDetectedTownId = null;
+        ui.dismissedTownDetailId = null;
+        ui.selectedNodeDetailId = null;
+        ui.detailReturnToTownEditId = null;
         fitWorld(false);
         renderRightSidebar(true);
       } else {
         if (ui.mode === 'edit') {
           ui.selectedTownId = val;
           ui.selectedPinId = null;
+          ui.selectedNodeDetailId = null;
+          ui.detailReturnToTownEditId = null;
+          ui.sidebarTab = 'details';
+          ui.sidebarOpen = true;
+          renderRightSidebar(true);
+        } else {
+          ui.activeTownDetailId = val;
+          ui.dismissedTownDetailId = null;
+          ui.selectedPinId = null;
+          ui.selectedClusterPinIds = [];
+          ui.selectedNodeDetailId = null;
+          ui.detailReturnToTownEditId = null;
           ui.sidebarTab = 'details';
           ui.sidebarOpen = true;
           renderRightSidebar(true);
@@ -3977,6 +4292,20 @@
     if (node && node.category === 'mission') {
       return locateMissionOnMap(node);
     }
+    const assignedTown = getTownForPlaceNode(nodeId);
+    if (assignedTown) {
+      ui.activeTownDetailId = assignedTown.id;
+      ui.dismissedTownDetailId = null;
+      ui.selectedPinId = null;
+      ui.selectedClusterPinIds = [];
+      ui.selectedNodeDetailId = null;
+      ui.detailReturnToTownEditId = null;
+      ui.sidebarTab = 'details';
+      ui.sidebarOpen = true;
+      flyToTown(assignedTown.id);
+      renderRightSidebar(true);
+      return true;
+    }
     const pins = getPinsForNode(nodeId);
     if (pins.length === 0) {
       ui.blueprintOpen = true;
@@ -4000,6 +4329,7 @@
     sanitizeCrop,
     buildPlayModeClusters,
     pinLinkedEntriesNearby,
+    getAssignedTownPlaceIds,
 
     init(bridgeApi) {
       bridge = bridgeApi;
@@ -4038,9 +4368,14 @@
       requestRender();
     },
 
-    onStateUpdated() {
+    setOverlayHidden(hidden) {
+      ui.overlayHidden = Boolean(hidden);
+      syncSidebarChrome();
+    },
+
+    onStateUpdated(forceRebuild = false) {
       if (!ui.initialized) return;
-      refreshAllUi();
+      refreshAllUi(Boolean(forceRebuild));
       requestRender();
     },
 
@@ -4066,6 +4401,10 @@
       if (!nodeId || !target) return;
       addPin(nodeId, target);
       if (ui.active) {
+        ui.selectedClusterPinIds = [];
+        ui.selectedNodeDetailId = null;
+        ui.activeTownDetailId = null;
+        ui.detailReturnToTownEditId = null;
         ui.sidebarTab = 'details';
         ui.sidebarOpen = true;
         renderRightSidebar(true);
